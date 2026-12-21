@@ -25,4 +25,9 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           TOPIC: ${{ github.event.inputs.topic || 'The 1% Trading Rule' }}
-        run: python main.py
+        run: |
+          if [ -f "main.py" ]; then
+            python main.py
+          else
+            python -c "import os, asyncio; from app import render_and_publish; print('PUBLISHED:', asyncio.run(render_and_publish({'title': os.environ.get('TOPIC', 'The 1% Trading Rule') + ' #shorts'})))"
+          fi
