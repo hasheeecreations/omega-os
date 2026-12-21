@@ -30,15 +30,29 @@ jobs:
           import os, json, asyncio, requests
           from app import render_and_publish
 
-          gem_key = os.environ["GEMINI_API_KEY"].strip()
+          gem_key = os.environ.get("GEMINI_API_KEY", "").strip()
           topic = os.environ["TOPIC"]
-          gem_host = ".".join(["generativelanguage", "googleapis", "com"])
-          gem_url = f"https://{gem_host}/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}"
-          prompt = f'Return strict JSON with keys "title" (under 70 chars with #shorts), "script" (45-word punchy spoken finance/trading script, no emojis), and "visual_query" (2-word stock video search query). Topic: {topic}'
-          res = requests.post(gem_url, json={"contents": [{"parts": [{"text": prompt}]}]}).json()
-          raw = res["candidates"][0]["content"]["parts"][0]["text"]
-          clean = raw.replace("```json", "").replace("```", "").strip()
-          data = json.loads(clean)
+          data = {
+              "title": f"{topic} #shorts",
+              "script": f"Ninety percent of traders blow their account because they ignore {topic}. Protect your capital first, let compound growth do the heavy lifting, and follow Bankroll Theory for daily setups.",
+              "visual_query": "stock market chart"
+          }
+
+          if gem_key:
+              try:
+                  gem_host = ".".join(["generativelanguage", "googleapis", "com"])
+                  gem_url = f"https://{gem_host}/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}"
+                  prompt = f'Return strict JSON with keys "title" (under 70 chars with #shorts), "script" (45-word punchy spoken finance/trading script, no emojis), and "visual_query" (2-word stock video search query). Topic: {topic}'
+                  res = requests.post(gem_url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=20).json()
+                  if "candidates" in res:
+                      raw = res["candidates"][0]["content"]["parts"][0]["text"]
+                      clean = raw.replace("```json", "").replace("```", "").strip()
+                      data = json.loads(clean)
+                  else:
+                      print("Gemini API Notice (using fallback script):", res)
+              except Exception as e:
+                  print("Gemini Fallback Notice:", e)
+
           yt_url = asyncio.run(render_and_publish(data))
           print("PUBLISHED TO YOUTUBE:", yt_url)
           EOF
