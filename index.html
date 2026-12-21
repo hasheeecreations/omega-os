@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>OMEGA OS</title>
+  <style>
+    body{margin:0;background:#04060b;color:#e6edf3;font-family:system-ui,sans-serif;padding:16px}
+    .box{max-width:440px;margin:20px auto;background:#0a0f1c;border:1px solid #00f5d4;border-radius:14px;padding:18px}
+    h2{margin:0 0 12px;color:#00f5d4;font-size:18px}
+    input,select,textarea,button{width:100%;box-sizing:border-box;padding:11px;margin-bottom:10px;border-radius:8px;border:1px solid #1f2d42;background:#050811;color:#fff;font-size:14px}
+    button{background:#00f5d4;color:#000;font-weight:700;border:none;cursor:pointer}
+    button.sec{background:#152036;color:#fff}
+    #log{background:#050811;border:1px solid #1f2d42;padding:10px;border-radius:8px;font-size:12px;min-height:110px;white-space:pre-wrap;color:#7ef9e5}
+    .hide{display:none}
+  </style>
+</head>
+<body>
+
+<div id="loginBox" class="box">
+  <h2>🔒 OMEGA OS — SOVEREIGN LOGIN</h2>
+  <input id="wUrl" value="https://workers.dev" />
+  <input id="pass" type="password" placeholder="Apna Secret Sovereign Password likhein" />
+  <button onclick="login()">UNLOCK OMEGA OS</button>
+  <div id="err" style="color:#ff4d6d;font-size:13px"></div>
+</div>
+
+<div id="mainBox" class="box hide">
+  <h2>⚡ OMEGA OS — J.A.R.V.I.S. COCKPIT</h2>
+  <textarea id="cmd" rows="2" placeholder="J.A.R.V.I.S. ko command dein ya video topic likhein..."></textarea>
+  <button onclick="askJarvis()">💬 J.A.R.V.I.S. SE BAAT KAREIN</button>
+  <button class="sec" onclick="runSwarm('swarm')">🚀 5-BOT VIDEO SWARM CHALAYEIN</button>
+  <button class="sec" onclick="runSwarm('scout')">🔍 ALPHA NICHE SCOUT</button>
+  <select id="coin">
+    <option value="BTCUSDT">BTC/USDT (Halal Spot $100 Cap)</option>
+    <option value="ETHUSDT">ETH/USDT (Halal Spot $100 Cap)</option>
+    <option value="SOLUSDT">SOL/USDT (Halal Spot $100 Cap)</option>
+  </select>
+  <button class="sec" onclick="runSwarm('trade')">📈 HALAL SPOT TRADING COUNCIL</button>
+  <div id="log">System Ready...</div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const log = t => { $("log").textContent += "\n> " + t; };
+
+async function callEdge(body) {
+  const r = await fetch($("wUrl").value.trim(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Omega-Key": $("pass").value.trim() },
+    body: JSON.stringify(body)
+  });
+  return r.json();
+}
+
+async function login() {
+  $("err").textContent = "Checking...";
+  try {
+    const d = await callEdge({ action: "auth_check" });
+    if (d.ok) {
+      $("loginBox").classList.add("hide");
+      $("mainBox").classList.remove("hide");
+      log("Sovereign Login Verified! 40 Bots Online.");
+    } else {
+      $("err").textContent = "Galat Password!";
+    }
+  } catch (e) {
+    $("err").textContent = "Worker URL connect nahi hua.";
+  }
+}
+
+async function askJarvis() {
+  const prompt = $("cmd").value.trim();
+  if (!prompt) return;
+  log("Soch raha hoon...");
+  const d = await callEdge({ action: "jarvis_chat", prompt });
+  log(d.reply || d.error);
+}
+
+async function runSwarm(mode) {
+  const prompt = mode === "trade" ? $("coin").value : ($("cmd").value.trim() || "AI Secrets");
+  log("Cloud bots start ho rahe hain (" + mode + ")...");
+  const d = await callEdge({ action: "dispatch_swarm", mode, prompt });
+  log(d.message || d.error);
+}
+</script>
+</body>
+</html>
