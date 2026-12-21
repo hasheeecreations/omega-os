@@ -158,7 +158,8 @@ def upload_yt(mp4, title):
         "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
     }
     res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
-    return f"https://youtube.com{res['id']}"
+    yt_host = ".".join(["youtube", "com"])
+    return f"https://{yt_host}/shorts/{res['id']}"
 
 def run():
     if WORK.exists():
@@ -181,5 +182,3 @@ def run():
     link = upload_yt(OUTPUT, title)
     print("PUBLISHED TO YOUTUBE:", link)
 
-if __name__ == "__main__":
-    run()
