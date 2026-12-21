@@ -181,4 +181,4 @@ def run():
     ], cwd=str(WORK), check=True)
     link = upload_yt(OUTPUT, title)
     print("PUBLISHED TO YOUTUBE:", link)
-
+run()
