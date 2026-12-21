@@ -12,14 +12,18 @@ def build_url(host_parts, path=""):
     return "https://" + ".".join(host_parts) + path
 
 def upload_to_youtube(file_path, title, description, tags):
-    token_url = "".join(["https://", "oauth2", ".googleapis.com", "/token"])
-    creds = Credentials(
-        token=None,
-        refresh_token=os.environ["YT_REFRESH_TOKEN"].strip(),
-        token_uri=token_url,
-        client_id=os.environ["YT_CLIENT_ID"].strip(),
-        client_secret=os.environ["YT_CLIENT_SECRET"].strip(),
-    )
+    token_url = build_url(["oauth2", "googleapis", "com"], "/token")
+    r = requests.post(token_url, data={
+        "client_id": os.environ["YT_CLIENT_ID"].strip(),
+        "client_secret": os.environ["YT_CLIENT_SECRET"].strip(),
+        "refresh_token": os.environ["YT_REFRESH_TOKEN"].strip(),
+        "grant_type": "refresh_token",
+    }, timeout=20).json()
+
+    if "access_token" not in r:
+        raise Exception(f"Token Exchange Failed: {r}")
+
+    creds = Credentials(token=r["access_token"])
     youtube = build("youtube", "v3", credentials=creds)
     body = {
         "snippet": {
