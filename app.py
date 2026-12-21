@@ -12,7 +12,7 @@ def build_url(host_parts, path=""):
     return "https://" + ".".join(host_parts) + path
 
 def upload_to_youtube(file_path, title, description, tags):
-   token_url = "".join(["https://", "oauth2", ".googleapis.com", "/token"])
+    token_url = "".join(["https://", "oauth2", ".googleapis.com", "/token"])
     creds = Credentials(
         token=None,
         refresh_token=os.environ["YT_REFRESH_TOKEN"].strip(),
@@ -43,11 +43,9 @@ async def render_and_publish(data):
     query = data.get("visual_query", "stock market finance")
     title = data.get("title", "The 1% Trading Rule #shorts")
 
-    # 1. Generate Neural Voiceover
     await edge_tts.Communicate(script, "en-US-ChristopherNeural", rate="+10%").save("voice.mp3")
     audio = AudioFileClip("voice.mp3")
 
-    # 2. Fetch HD B-Roll from Pixabay (if PIXABAY_API_KEY is set)
     clips = []
     pix_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     if pix_key:
@@ -69,7 +67,6 @@ async def render_and_publish(data):
         except Exception as e:
             print("Pixabay fallback triggered:", e)
 
-    # Fallback dark tactical frame if no stock video
     if not clips:
         img = Image.new("RGB", (1080, 1920), (10, 14, 24))
         draw = ImageDraw.Draw(img)
@@ -80,7 +77,6 @@ async def render_and_publish(data):
     final = concatenate_videoclips(clips, method="compose").subclip(0, audio.duration).set_audio(audio)
     final.write_videofile("out.mp4", fps=30, codec="libx264", audio_codec="aac", preset="ultrafast")
 
-    # 3. Direct Upload to YouTube
     yt_url = upload_to_youtube(
         "out.mp4",
         title,
