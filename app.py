@@ -63,7 +63,7 @@ async def render_and_publish(data):
     ]
     title = data.get("title", "Why 90% of Traders Fail in 30 Days #shorts")
 
-    # 1. Multi-query HD Stock Video Fetcher (MoneyPrinterTurbo skill)
+    # 1. Multi-query HD Stock Video Fetcher
     stock_files = []
     pix_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     if pix_key:
@@ -86,7 +86,7 @@ async def render_and_publish(data):
             except Exception as e:
                 print(f"Stock {i} skip:", e)
 
-    # 2. Hormozi Pop-Bounce ASS Subtitles (ShortGPT skill)
+    # 2. Hormozi Pop-Bounce ASS Subtitles
     ass_header = """[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -114,7 +114,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         await edge_tts.Communicate(line, "en-US-ChristopherNeural", rate="+15%").save(raw_mp3)
         dur = get_audio_duration(raw_mp3) + 0.12
 
-        # Generate crisp transition whoosh SFX + voice normalization
+        # Crisp transition whoosh SFX + voice loudness mastering
         subprocess.run([
             "ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=d=0.18:c=pink:r=44100:a=0.18",
             "-af", "afade=t=in:ss=0:d=0.05,afade=t=out:st=0.08:d=0.10,lowpass=f=900", whoosh_wav
@@ -125,7 +125,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             "-map", "[a]", "-t", f"{dur:.2f}", beat_wav
         ], check=True)
 
-        # Pop-bounce animation tag (\t scale 118% -> 100%) per 2-3 word chunk
+        # Pop-bounce animation per 2-3 words
         words = line.upper().split()
         chunks = [" ".join(words[i:i+3]) for i in range(0, len(words), 3)]
         chunk_dur = dur / max(len(chunks), 1)
