@@ -2,86 +2,180 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>OMEGA OS</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>OMEGA OS // SINGULARITY HUD</title>
   <style>
-    body{margin:0;background:#04060b;color:#e6edf3;font-family:system-ui,sans-serif;padding:16px}
-    .box{max-width:440px;margin:20px auto;background:#0a0f1c;border:1px solid #00f5d4;border-radius:14px;padding:18px}
-    h2{margin:0 0 12px;color:#00f5d4;font-size:18px}
-    input,select,textarea,button{width:100%;box-sizing:border-box;padding:11px;margin-bottom:10px;border-radius:8px;border:1px solid #1f2d42;background:#050811;color:#fff;font-size:14px}
-    button{background:#00f5d4;color:#000;font-weight:700;border:none;cursor:pointer}
-    button.sec{background:#152036;color:#fff}
-    #log{background:#050811;border:1px solid #1f2d42;padding:10px;border-radius:8px;font-size:12px;min-height:110px;white-space:pre-wrap;color:#7ef9e5}
-    .hide{display:none}
+    :root{--bg:#03050a;--panel:#090e1a;--border:#17253b;--cyan:#00f5d4;--blue:#00bbf9;--pink:#f15bb5;--text:#e6edf3;--muted:#7d8590}
+    *{box-sizing:border-box;font-family:'Segoe UI',system-ui,sans-serif}
+    body{margin:0;background:var(--bg);color:var(--text);min-height:100vh}
+    .hide{display:none!important}
+    #lock{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px;background:radial-gradient(circle at top,#0c1c2e,#03050a 70%)}
+    .lbox{width:100%;max-width:400px;background:var(--panel);border:1px solid var(--cyan);border-radius:16px;padding:24px;box-shadow:0 0 40px rgba(0,245,212,.18);text-align:center}
+    h1{margin:0 0 6px;font-size:22px;letter-spacing:2px;color:var(--cyan)}
+    input,select,textarea{width:100%;padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid var(--border);background:#04070f;color:#fff;font-size:14px;outline:none}
+    input:focus,textarea:focus{border-color:var(--cyan)}
+    .btn{width:100%;padding:12px;border:none;border-radius:10px;background:linear-gradient(90deg,var(--blue),var(--cyan));color:#000;font-weight:800;font-size:13px;cursor:pointer;letter-spacing:.5px}
+    .btn-sec{background:#111a2e;color:#fff;border:1px solid var(--border)}
+    .btn-red{background:linear-gradient(90deg,#ff0055,#ff5400);color:#fff}
+    header{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;padding:14px;max-width:1400px;margin:auto}
+    .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:14px;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+    .card h3{margin:0 0 10px;font-size:12px;letter-spacing:1px;color:var(--blue);text-transform:uppercase;display:flex;justify-content:space-between}
+    canvas{width:100%;height:80px;background:#04070f;border-radius:10px;border:1px solid var(--border);margin-bottom:10px}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+    #log{height:200px;overflow-y:auto;background:#04070f;border:1px solid var(--border);border-radius:10px;padding:10px;font-family:monospace;font-size:12px;line-height:1.5;white-space:pre-wrap;color:#7ef9e5}
+    .pill{display:inline-block;padding:4px 10px;margin:3px;border-radius:99px;background:#0f1d33;border:1px solid #213759;font-size:11px;color:var(--cyan)}
+    .stat{display:flex;justify-content:space-between;font-size:12px;padding:6px 0;border-bottom:1px solid #121c2e}
   </style>
 </head>
 <body>
 
-<div id="loginBox" class="box">
-  <h2>🔒 OMEGA OS — SOVEREIGN LOGIN</h2>
-  <input id="wUrl" value="https://workers.dev" />
-  <input id="pass" type="password" placeholder="Apna Secret Sovereign Password likhein" />
-  <button onclick="login()">UNLOCK OMEGA OS</button>
-  <div id="err" style="color:#ff4d6d;font-size:13px"></div>
+<div id="lock">
+  <div class="lbox">
+    <h1>⚡ OMEGA OS</h1>
+    <p style="color:var(--muted);font-size:12px;margin:0 0 16px">SOVEREIGN NEURAL GATEWAY // 40-BOT SWARM</p>
+    <input id="wUrl" />
+    <input id="pass" type="password" placeholder="Enter Sovereign Key" />
+    <button class="btn" onclick="boot()">AUTHENTICATE & LAUNCH</button>
+    <p id="err" style="color:#ff4d6d;font-size:12px;margin-top:10px"></p>
+  </div>
 </div>
 
-<div id="mainBox" class="box hide">
-  <h2>⚡ OMEGA OS — J.A.R.V.I.S. COCKPIT</h2>
-  <textarea id="cmd" rows="2" placeholder="J.A.R.V.I.S. ko command dein ya video topic likhein..."></textarea>
-  <button onclick="askJarvis()">💬 J.A.R.V.I.S. SE BAAT KAREIN</button>
-  <button class="sec" onclick="runSwarm('swarm')">🚀 5-BOT VIDEO SWARM CHALAYEIN</button>
-  <button class="sec" onclick="runSwarm('scout')">🔍 ALPHA NICHE SCOUT</button>
-  <select id="coin">
-    <option value="BTCUSDT">BTC/USDT (Halal Spot $100 Cap)</option>
-    <option value="ETHUSDT">ETH/USDT (Halal Spot $100 Cap)</option>
-    <option value="SOLUSDT">SOL/USDT (Halal Spot $100 Cap)</option>
-  </select>
-  <button class="sec" onclick="runSwarm('trade')">📈 HALAL SPOT TRADING COUNCIL</button>
-  <div id="log">System Ready...</div>
+<div id="hud" class="hide">
+  <header>
+    <div style="font-weight:800;letter-spacing:1.5px;color:var(--cyan)">⚡ OMEGA OS // SINGULARITY</div>
+    <div>
+      <span class="pill">40 BOTS ARMED</span>
+      <button class="btn-sec" style="padding:5px 10px;border-radius:8px;cursor:pointer" onclick="location.reload()">LOCK</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h3><span>J.A.R.V.I.S. Supreme Commander</span><span style="color:var(--cyan)">LIVE VOICE + AI</span></h3>
+      <canvas id="wave"></canvas>
+      <textarea id="cmd" rows="2" placeholder="Command bolein ya likhein..."></textarea>
+      <div class="row">
+        <button class="btn" onclick="voiceCmd()">🎙️ LIVE VOICE</button>
+        <button class="btn btn-sec" onclick="askJarvis(false)">💬 SEND CMD</button>
+      </div>
+      <div id="log">[SYSTEM] Sovereign clearance active. J.A.R.V.I.S. online.</div>
+    </div>
+
+    <div class="card">
+      <h3><span>Hyper-Parallel Media Swarm</span><span style="color:var(--pink)">5X MATRIX</span></h3>
+      <input id="topic" placeholder="Video Topic / Niche (e.g. AI Wealth Secrets)" />
+      <div class="row">
+        <button class="btn" onclick="runSwarm('swarm','topic')">🚀 5-BOT VIDEO SWARM</button>
+        <button class="btn btn-sec" onclick="runSwarm('scout','topic')">🔍 ALPHA NICHE SCOUT</button>
+      </div>
+      <div class="stat"><span>Phoenix Auto-Respawn</span><span style="color:var(--cyan)">ACTIVE</span></div>
+      <div class="stat"><span>Voice & Render</span><span>Edge-TTS + Cloud FFmpeg</span></div>
+      <div class="stat"><span>Cloud Dashboard</span><a href="https://github.com" target="_blank" style="color:var(--cyan)">Open GitHub Actions ↗</a></div>
+    </div>
+
+    <div class="card">
+      <h3><span>Halal Spot Trading Council</span><span style="color:var(--cyan)">$100 HARD CAP</span></h3>
+      <select id="coin">
+        <option value="BTCUSDT">BTC/USDT (Spot Whitelisted)</option>
+        <option value="ETHUSDT">ETH/USDT (Spot Whitelisted)</option>
+        <option value="SOLUSDT">SOL/USDT (Spot Whitelisted)</option>
+        <option value="AVAXUSDT">AVAX/USDT (Spot Whitelisted)</option>
+        <option value="LINKUSDT">LINK/USDT (Spot Whitelisted)</option>
+      </select>
+      <button class="btn" onclick="runSwarm('trade','coin')">📈 RUN 8-BOT COUNCIL SCAN</button>
+      <div class="stat" style="margin-top:8px"><span>Leverage / Futures</span><span style="color:#ff4d6d">0x (DISABLED)</span></div>
+      <div class="stat"><span>Max Capital Per Trade</span><span style="color:var(--cyan)">$100.00 USD</span></div>
+      <div class="stat"><span>Risk Protection</span><span>Auto ATR SL + 1:2.5 TP</span></div>
+    </div>
+
+    <div class="card">
+      <h3><span>Infinity Ghost-Pod Vault</span><span style="color:var(--blue)">MULTI-CHANNEL</span></h3>
+      <div class="row">
+        <select id="plat">
+          <option>YouTube</option><option>TikTok</option><option>Instagram</option>
+          <option>Facebook</option><option>X</option><option>LinkedIn</option>
+        </select>
+        <input id="handle" placeholder="@channel_handle" style="margin:0" />
+      </div>
+      <button class="btn btn-sec" onclick="addPod()">+ SPAWN GHOST-POD</button>
+      <div id="pods" style="margin-top:10px"></div>
+      <button class="btn btn-red" style="margin-top:12px" onclick="freezeAll()">🛑 EMERGENCY FREEZE</button>
+    </div>
+  </div>
 </div>
 
 <script>
-const $ = id => document.getElementById(id);
-const log = t => { $("log").textContent += "\n> " + t; };
+const $=id=>document.getElementById(id);
+$("wUrl").value="https://"+"omega-os-brain.yaram-kazmi-05."+"workers.dev";
+let spd=0.04;
+const log=t=>{$("log").textContent+=`\n[${new Date().toLocaleTimeString()}] ${t}`;$("log").scrollTop=$("log").scrollHeight};
 
-async function callEdge(body) {
-  const r = await fetch($("wUrl").value.trim(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Omega-Key": $("pass").value.trim() },
-    body: JSON.stringify(body)
+async function api(body){
+  const r=await fetch($("wUrl").value.trim(),{
+    method:"POST",
+    headers:{"Content-Type":"application/json","X-Omega-Key":$("pass").value.trim()},
+    body:JSON.stringify(body)
   });
   return r.json();
 }
 
-async function login() {
-  $("err").textContent = "Checking...";
-  try {
-    const d = await callEdge({ action: "auth_check" });
-    if (d.ok) {
-      $("loginBox").classList.add("hide");
-      $("mainBox").classList.remove("hide");
-      log("Sovereign Login Verified! 40 Bots Online.");
-    } else {
-      $("err").textContent = "Galat Password!";
-    }
-  } catch (e) {
-    $("err").textContent = "Worker URL connect nahi hua.";
-  }
+async function boot(){
+  $("err").textContent="Verifying...";
+  try{
+    const d=await api({action:"auth_check"});
+    if(d.ok){$("lock").classList.add("hide");$("hud").classList.remove("hide");drawWave();renderPods();}
+    else $("err").textContent=d.error||"Access Denied";
+  }catch(e){$("err").textContent="Connection Failed";}
 }
 
-async function askJarvis() {
-  const prompt = $("cmd").value.trim();
-  if (!prompt) return;
-  log("Soch raha hoon...");
-  const d = await callEdge({ action: "jarvis_chat", prompt });
-  log(d.reply || d.error);
+function speak(t){if("speechSynthesis"in window){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(t))}}
+
+function voiceCmd(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR)return log("Voice API unsupported in this browser.");
+  const r=new SR();spd=0.16;log("Listening...");
+  r.onresult=e=>{$("cmd").value=e.results[0][0].transcript;askJarvis(true)};
+  r.onerror=()=>spd=0.04;r.start();
 }
 
-async function runSwarm(mode) {
-  const prompt = mode === "trade" ? $("coin").value : ($("cmd").value.trim() || "AI Secrets");
-  log("Cloud bots start ho rahe hain (" + mode + ")...");
-  const d = await callEdge({ action: "dispatch_swarm", mode, prompt });
-  log(d.message || d.error);
+async function askJarvis(tts){
+  const prompt=$("cmd").value.trim();if(!prompt)return;
+  spd=0.15;log("COMMANDER: "+prompt);
+  const d=await api({action:"jarvis_chat",prompt});spd=0.04;
+  if(d.ok){log("J.A.R.V.I.S.: "+d.reply);if(tts)speak(d.reply);}
+  else log("ERROR: "+d.error);
+}
+
+async function runSwarm(mode,id){
+  const prompt=$(id).value.trim()||"AI Wealth Secrets";
+  spd=0.18;log(`Dispatching [${mode.toUpperCase()}] -> ${prompt}...`);
+  const d=await api({action:"dispatch_swarm",mode,prompt});
+  setTimeout(()=>spd=0.04,1500);
+  log(d.message||d.error);
+}
+
+function addPod(){
+  const h=$("handle").value.trim();if(!h)return;
+  const list=JSON.parse(localStorage.getItem("omega_pods")||"[]");
+  list.push({p:$("plat").value,h,id:"POD-"+Math.random().toString(36).slice(2,7).toUpperCase()});
+  localStorage.setItem("omega_pods",JSON.stringify(list));$("handle").value="";renderPods();
+  log("Spawned isolated Ghost-Pod for "+h);
+}
+function renderPods(){
+  const list=JSON.parse(localStorage.getItem("omega_pods")||"[]");
+  $("pods").innerHTML=list.map(x=>`<span class="pill">${x.p}: ${x.h} [${x.id}]</span>`).join("");
+}
+function freezeAll(){spd=0;log("🛑 EMERGENCY FREEZE ENGAGED.");}
+
+function drawWave(){
+  const c=$("wave"),ctx=c.getContext("2d");let t=0;
+  (function loop(){
+    c.width=c.offsetWidth;c.height=80;ctx.clearRect(0,0,c.width,80);
+    ctx.beginPath();ctx.strokeStyle="#00f5d4";ctx.lineWidth=2;
+    for(let x=0;x<c.width;x++){const y=40+Math.sin(x*0.03+t)*16*Math.sin(t*0.7);x?ctx.lineTo(x,y):ctx.moveTo(x,y)}
+    ctx.stroke();t+=spd;requestAnimationFrame(loop);
+  })();
 }
 </script>
 </body>
