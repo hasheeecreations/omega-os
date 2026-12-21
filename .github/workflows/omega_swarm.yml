@@ -1,0 +1,91 @@
+name: OMEGA OS Hyper-Parallel Swarm
+on:
+  repository_dispatch:
+    types: [omega_command]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "swarm | trade | scout"
+        default: "swarm"
+      prompt:
+        description: "Topic or Symbol (e.g. BTCUSDT)"
+        default: "Future of AI Agents"
+
+jobs:
+  media_parallel_swarm:
+    if: ${{ github.event.client_payload.mode == 'swarm' || github.event.inputs.mode == 'swarm' || (!github.event.client_payload.mode && !github.event.inputs.mode) }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests edge-tts
+      - env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TOPIC: ${{ github.event.client_payload.prompt || github.event.inputs.prompt || 'Future of AI Agents' }}
+        run: python omega_swarm.py --mode shard --topic "$TOPIC" --shard ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: build/
+
+  stitch_master_video:
+    needs: media_parallel_swarm
+    runs-on: ubuntu-latest
+    steps:
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          path: merged/
+      - run: |
+          find merged -name "seg_*.mp4" | sort | sed "s/^/file '/;s/$/'/" > files.txt
+          ffmpeg -y -f concat -safe 0 -i files.txt -c copy OMEGA_FINAL_VIDEO.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OMEGA_FINAL_VIDEO
+          path: OMEGA_FINAL_VIDEO.mp4
+
+  halal_trading_council:
+    if: ${{ github.event.client_payload.mode == 'trade' || github.event.inputs.mode == 'trade' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests edge-tts
+      - env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SYMBOL: ${{ github.event.client_payload.prompt || github.event.inputs.prompt || 'BTCUSDT' }}
+        run: python omega_swarm.py --mode trade --topic "$SYMBOL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HALAL_TRADE_REPORT
+          path: build/trade_council.json
+
+  alpha_niche_scout:
+    if: ${{ github.event.client_payload.mode == 'scout' || github.event.inputs.mode == 'scout' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests edge-tts
+      - env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SEED: ${{ github.event.client_payload.prompt || github.event.inputs.prompt || 'AI & Finance' }}
+        run: python omega_swarm.py --mode scout --topic "$SEED"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ALPHA_SCOUT_REPORT
+          path: build/scout_report.json
