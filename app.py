@@ -43,10 +43,10 @@ def fmt_ass_time(sec):
     s = sec % 60
     return f"{h}:{m:02d}:{s:05.2f}"
 
-def get_audio_duration(mp3_path):
+def get_audio_duration(wav_path):
     cmd = [
         "ffprobe", "-v", "error", "-show_entries", "format=duration",
-        "-of", "default=noprint_wrappers=1:nokey=1", mp3_path
+        "-of", "default=noprint_wrappers=1:nokey=1", wav_path
     ]
     return float(subprocess.check_output(cmd).decode().strip())
 
@@ -108,22 +108,17 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for idx, beat in enumerate(beats):
         line = beat["line"].strip()
         raw_mp3 = f"work/raw_{idx}.mp3"
-        whoosh_wav = f"work/whoosh_{idx}.wav"
-        beat_wav = f"work/beat_{idx}.wav"
+        clean_wav = f"work/clean_{idx}.wav"
 
-        await edge_tts.Communicate(line, "en-US-ChristopherNeural", rate="+15%").save(raw_mp3)
-        dur = get_audio_duration(raw_mp3) + 0.12
+        await edge_tts.Communicate(line, "en-US-ChristopherNeural", rate="+12%").save(raw_mp3)
 
-        # Crisp transition whoosh SFX + voice loudness mastering
+        # Convert MP3 directly to uniform 44.1kHz stereo WAV with loud voice boost (zero audio drop)
         subprocess.run([
-            "ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=d=0.18:c=pink:r=44100:a=0.18",
-            "-af", "afade=t=in:ss=0:d=0.05,afade=t=out:st=0.08:d=0.10,lowpass=f=900", whoosh_wav
+            "ffmpeg", "-y", "-i", raw_mp3,
+            "-af", "apad=pad_dur=0.18,volume=1.6",
+            "-ar", "44100", "-ac", "2", clean_wav
         ], check=True)
-        subprocess.run([
-            "ffmpeg", "-y", "-i", raw_mp3, "-i", whoosh_wav,
-            "-filter_complex", "[0:a]dynaudnorm[v];[v][1:a]amix=inputs=2:duration=first[a]",
-            "-map", "[a]", "-t", f"{dur:.2f}", beat_wav
-        ], check=True)
+        dur = get_audio_duration(clean_wav)
 
         # Pop-bounce animation per 2-3 words
         words = line.upper().split()
@@ -148,17 +143,19 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 f"eq=brightness=-0.10:contrast=1.18:saturation=1.15,vignette=PI/4"
             )
             cmd = [
-                "ffmpeg", "-y", "-stream_loop", "-1", "-i", src, "-i", beat_wav,
+                "ffmpeg", "-y", "-stream_loop", "-1", "-i", src, "-i", clean_wav,
+                "-map", "0:v:0", "-map", "1:a:0",
                 "-vf", vf, "-c:v", "libx264", "-preset", "veryfast",
-                "-c:a", "aac", "-b:a", "160k", "-t", f"{dur:.2f}", seg_mp4
+                "-c:a", "aac", "-b:a", "192k", "-shortest", seg_mp4
             ]
         else:
             bg_c = colors[idx % len(colors)]
             vf = "drawgrid=w=90:h=90:t=2:c=cyan@0.08,vignette=PI/4"
             cmd = [
-                "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c={bg_c}:s=1080x1920:r=30", "-i", beat_wav,
+                "ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c={bg_c}:s=1080x1920:r=30", "-i", clean_wav,
+                "-map", "0:v:0", "-map", "1:a:0",
                 "-vf", vf, "-c:v", "libx264", "-preset", "veryfast",
-                "-c:a", "aac", "-b:a", "160k", "-t", f"{dur:.2f}", seg_mp4
+                "-c:a", "aac", "-b:a", "192k", "-shortest", seg_mp4
             ]
         subprocess.run(cmd, check=True)
         scene_files.append(seg_mp4)
@@ -171,12 +168,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         for sf in scene_files:
             f.write(f"file '{os.path.abspath(sf)}'\n")
 
-    # 3. Master Final Render + Sub-Bass Pulse Beat
+    # 3. Master Final Render with subtle low-volume background pulse (voice stays 100% dominant)
     subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "work/concat.txt",
-        "-f", "lavfi", "-i", "sine=frequency=58:beep_factor=2:duration=70",
+        "-f", "lavfi", "-i", "sine=frequency=58:beep_factor=2:duration=90",
         "-filter_complex",
-        "[0:v]ass=work/subs.ass[v];[1:a]volume=0.055[bgm];[0:a][bgm]amix=inputs=2:duration=first[a]",
+        "[0:v]ass=work/subs.ass[v];[1:a]volume=0.03[bgm];[0:a][bgm]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]",
         "-map", "[v]", "-map", "[a]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "21",
         "-c:a", "aac", "-b:a", "192k", "out.mp4"
