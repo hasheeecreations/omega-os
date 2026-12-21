@@ -12,7 +12,7 @@ def build_url(host_parts, path=""):
     return "https://" + ".".join(host_parts) + path
 
 def upload_to_youtube(file_path, title, description, tags):
-    token_url = build_url(["oauth2", "googleapis", "com"], "/token")
+   token_url = "".join(["https://", "oauth2", ".googleapis.com", "/token"])
     creds = Credentials(
         token=None,
         refresh_token=os.environ["YT_REFRESH_TOKEN"].strip(),
