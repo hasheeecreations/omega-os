@@ -1,91 +1,44 @@
-name: OMEGA OS Hyper-Parallel Swarm
+name: OMEGA YouTube Auto-Publisher
 on:
-  repository_dispatch:
-    types: [omega_command]
+  schedule:
+    - cron: "0 */6 * * *"
   workflow_dispatch:
     inputs:
-      mode:
-        description: "swarm | trade | scout"
-        default: "swarm"
-      prompt:
-        description: "Topic or Symbol (e.g. BTCUSDT)"
-        default: "Future of AI Agents"
+      topic:
+        description: "Video Topic"
+        default: "The 1% Trading Rule"
 
 jobs:
-  media_parallel_swarm:
-    if: ${{ github.event.client_payload.mode == 'swarm' || github.event.inputs.mode == 'swarm' || (!github.event.client_payload.mode && !github.event.inputs.mode) }}
+  produce_and_upload:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: pip install requests edge-tts
+          python-version: "3.10"
+      - run: pip install -r requirements.txt
       - env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          TOPIC: ${{ github.event.client_payload.prompt || github.event.inputs.prompt || 'Future of AI Agents' }}
-        run: python omega_swarm.py --mode shard --topic "$TOPIC" --shard ${{ matrix.shard }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shard-${{ matrix.shard }}
-          path: build/
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          TOPIC: ${{ github.event.inputs.topic || 'The 1% Trading Rule' }}
+        run: |
+          python - << 'EOF'
+          import os, json, asyncio, requests
+          from app import render_and_publish
 
-  stitch_master_video:
-    needs: media_parallel_swarm
-    runs-on: ubuntu-latest
-    steps:
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - uses: actions/download-artifact@v4
-        with:
-          path: merged/
-      - run: |
-          find merged -name "seg_*.mp4" | sort | sed "s/^/file '/;s/$/'/" > files.txt
-          ffmpeg -y -f concat -safe 0 -i files.txt -c copy OMEGA_FINAL_VIDEO.mp4
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OMEGA_FINAL_VIDEO
-          path: OMEGA_FINAL_VIDEO.mp4
-
-  halal_trading_council:
-    if: ${{ github.event.client_payload.mode == 'trade' || github.event.inputs.mode == 'trade' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install requests edge-tts
-      - env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SYMBOL: ${{ github.event.client_payload.prompt || github.event.inputs.prompt || 'BTCUSDT' }}
-        run: python omega_swarm.py --mode trade --topic "$SYMBOL"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: HALAL_TRADE_REPORT
-          path: build/trade_council.json
-
-  alpha_niche_scout:
-    if: ${{ github.event.client_payload.mode == 'scout' || github.event.inputs.mode == 'scout' }}
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: pip install requests edge-tts
-      - env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          SEED: ${{ github.event.client_payload.prompt || github.event.inputs.prompt || 'AI & Finance' }}
-        run: python omega_swarm.py --mode scout --topic "$SEED"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ALPHA_SCOUT_REPORT
-          path: build/scout_report.json
+          gem_key = os.environ["GEMINI_API_KEY"].strip()
+          topic = os.environ["TOPIC"]
+          gem_host = ".".join(["generativelanguage", "googleapis", "com"])
+          gem_url = f"https://{gem_host}/v1beta/models/gemini-2.5-flash:generateContent?key={gem_key}"
+          prompt = f'Return strict JSON with keys "title" (under 70 chars with #shorts), "script" (45-word punchy spoken finance/trading script, no emojis), and "visual_query" (2-word stock video search query). Topic: {topic}'
+          res = requests.post(gem_url, json={"contents": [{"parts": [{"text": prompt}]}]}).json()
+          raw = res["candidates"][0]["content"]["parts"][0]["text"]
+          clean = raw.replace("```json", "").replace("```", "").strip()
+          data = json.loads(clean)
+          yt_url = asyncio.run(render_and_publish(data))
+          print("PUBLISHED TO YOUTUBE:", yt_url)
+          EOF
