@@ -1,4 +1,4 @@
-import os, sys, json, time, shutil, asyncio, logging, argparse, subprocess, urllib.parse
+import os, json, shutil, asyncio, logging, argparse, subprocess, urllib.parse
 from pathlib import Path
 from dataclasses import dataclass, field
 import requests
@@ -46,7 +46,7 @@ class Beat:
 
 class ScriptArchitect:
     @staticmethod
-    def generate(topic: str) -> tuple[str, list[Beat]]:
+    def generate(topic: str):
         gem_key = os.getenv("GEMINI_API_KEY", "").strip()
         fallback_title = f"{topic} #shorts"
         fallback_beats = [
@@ -86,7 +86,7 @@ class ScriptArchitect:
 
 class VoiceStudioEngine:
     @staticmethod
-    async def synthesize(beats: list[Beat], work_dir: Path) -> tuple[Path, float]:
+    async def synthesize(beats: list, work_dir: Path):
         wav_files = []
         offset = 0.0
         for idx, beat in enumerate(beats):
@@ -135,7 +135,7 @@ class MultiRollVisualEngine:
     def __init__(self, pixabay_key: str):
         self.pixabay_key = (pixabay_key or "").strip()
 
-    def acquire(self, beats: list[Beat], assets_dir: Path):
+    def acquire(self, beats: list, assets_dir: Path):
         assets_dir.mkdir(parents=True, exist_ok=True)
         pix_api = build_url(["pixabay", "com"], "/api/videos/")
         for idx, beat in enumerate(beats):
@@ -169,7 +169,7 @@ class MultiRollVisualEngine:
                     LOG.warning("B-Roll %d fallback: %s", idx, e)
 
 class MotionGraphicsEngine:
-    def render_segments(self, beats: list[Beat], work_dir: Path) -> list[Path]:
+    def render_segments(self, beats: list, work_dir: Path) -> list:
         segments = []
         for idx, beat in enumerate(beats):
             seg_out = work_dir / f"vseg_{idx}.mp4"
@@ -188,3 +188,126 @@ class MotionGraphicsEngine:
             segments.append(seg_out)
         return segments
 
+def concatenate_video_only(segments: list, out_mp4: Path, work_dir: Path):
+    txt = work_dir / "vid_concat.txt"
+txt.write_text("\n".join(f"file '{s.resolve()}'" for s in segments), encoding="utf-8")
+subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(txt), "-c:v", "copy", str(out_mp4)], check=True)
+class HormoziKineticTextEngine:
+def write(self, beats: list, ass_path: Path):
+header = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: PopGold,DejaVu Sans,96,&H0000D7FF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,9,4,2,50,50,380,1
+Style: PopWhite,DejaVu Sans,96,&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,9,4,2,50,50,380,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+all_words = [w for b in beats for w in b.words]
+events = []
+i = 0
+while i < len(all_words):
+grp = all_words[i:i+2]
+st = fmt_ass_time(grp[0][0])
+en = fmt_ass_time(grp[-1][1] + 0.04)
+phrase = " ".join(g[2].upper() for g in grp)
+style = "PopGold" if (i // 2) % 2 == 0 else "PopWhite"
+anim = r"{\fscx126\fscy126\t(0,80,\fscx100\fscy100)}" + phrase
+events.append(f"Dialogue: 1,{st},{en},{style},,0,0,0,,{anim}")
+i += 2
+ass_path.write_text(header + "\n".join(events), encoding="utf-8")
+class SoundDesignSFXEngine:
+@staticmethod
+def build_track(beats: list, total_duration: float, out_wav: Path):
+whoosh = WORK / "whoosh.wav"
+subprocess.run([
+"ffmpeg", "-y", "-f", "lavfi", "-i", "anoisesrc=d=0.20:c=pink:r=44100:a=0.20",
+"-af", "afade=t=in:ss=0:d=0.05,afade=t=out:st=0.09:d=0.11,lowpass=f=800",
+"-ar", "44100", "-ac", "2", str(whoosh)
+], check=True)
+inputs = ["-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:d={total_duration:.3f}"]
+parts = ["[0:a]volume=0.0[base]"]
+labels = ["[base]"]
+for idx, b in enumerate(beats[1:], start=1):
+ms = int(b.start_time * 1000)
+inputs.extend(["-i", str(whoosh)])
+lbl = f"[w{idx}]"
+parts.append(f"[{idx}:a]adelay={ms}|{ms},volume=0.45{lbl}")
+labels.append(lbl)
+f_str = ";".join(parts) + f";{''.join(labels)}amix=inputs={len(labels)}:duration=first:normalize=0[outa]"
+subprocess.run(["ffmpeg", "-y", *inputs, "-filter_complex", f_str, "-map", "[outa]", str(out_wav)], check=True)
+def final_mux(video_only: Path, master_voice: Path, sfx_track: Path, captions: Path, output: Path, total_duration: float):
+prog = f"drawbox=x=0:y=1898:w='iw*(t/{max(total_duration,1):.2f})':h=22:color=0xFFD700@0.95:t=fill"
+subprocess.run([
+"ffmpeg", "-y",
+"-i", str(video_only),
+"-i", str(master_voice),
+"-i", str(sfx_track),
+"-filter_complex",
+f"[0:v]ass={captions.name},{prog}[v];[1:a][2:a]amix=inputs=2:duration=first:normalize=0[a]",
+"-map", "[v]", "-map", "[a]",
+"-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+"-c:a", "aac", "-b:a", "192k", "-shortest", str(output)
+], cwd=str(WORK), check=True)
+class YouTubeAutoPublisher:
+def init(self):
+self.cid = os.getenv("YT_CLIENT_ID", "").strip()
+self.csec = os.getenv("YT_CLIENT_SECRET", "").strip()
+self.rtok = os.getenv("YT_REFRESH_TOKEN", "").strip()
+def upload(self, file_path: Path, title: str) -> str:
+token_url = build_url(["oauth2", "googleapis", "com"], "/token")
+r = requests.post(token_url, data={
+"client_id": self.cid,
+"client_secret": self.csec,
+"refresh_token": self.rtok,
+"grant_type": "refresh_token",
+}, timeout=20).json()
+if "access_token" not in r:
+raise RuntimeError(f"Token Exchange Failed: {r}")
+creds = Credentials(token=r["access_token"])
+youtube = yt_build("youtube", "v3", credentials=creds)
+body = {
+"snippet": {
+"title": title[:95],
+"description": f"{title}\n\n#trading #finance #bankrolltheory #investing #shorts",
+"tags": ["trading", "finance", "investing", "wealth", "shorts"],
+"categoryId": "27",
+},
+"status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+}
+media = MediaFileUpload(str(file_path), chunksize=-1, resumable=True, mimetype="video/mp4")
+res = youtube.videos().insert(part="snippet,status", body=body, media_body=media).execute()
+yt_host = ".".join(["youtube", "com"])
+return f"https://{yt_host}/shorts/{res['id']}"
+def build(topic: str) -> Path:
+if WORK.exists():
+shutil.rmtree(WORK)
+WORK.mkdir(parents=True, exist_ok=True)
+title, beats = ScriptArchitect.generate(topic)
+master_voice, total_duration = asyncio.run(VoiceStudioEngine.synthesize(beats, WORK))
+visuals = MultiRollVisualEngine(os.getenv("PIXABAY_API_KEY"))
+visuals.acquire(beats, ASSETS)
+motion = MotionGraphicsEngine()
+segments = motion.render_segments(beats, WORK)
+video_only = WORK / "video_only.mp4"
+concatenate_video_only(segments, video_only, WORK)
+captions = WORK / "captions.ass"
+HormoziKineticTextEngine().write(beats, captions)
+sfx_track = WORK / "sfx_bgm.wav"
+SoundDesignSFXEngine.build_track(beats, total_duration, sfx_track)
+final_mux(video_only, master_voice, sfx_track, captions, OUTPUT, total_duration)
+publisher = YouTubeAutoPublisher()
+url = publisher.upload(OUTPUT, title)
+LOG.info("LIVE YOUTUBE SHORT: %s", url)
+return OUTPUT
+def main() -> int:
+setup_logging()
+parser = argparse.ArgumentParser(description=APP_NAME)
+parser.add_argument("--topic", default=os.getenv("TOPIC", "The 1% Trading Rule"))
+args = parser.parse_args()
+build(args.topic)
+return 0
+if name == "main":
+raise SystemExit(main())
