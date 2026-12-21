@@ -2,6 +2,10 @@ import os, asyncio, requests, edge_tts, math
 import numpy as np
 from flask import Flask, request, jsonify
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+if not hasattr(Image, "ANTIALIAS"):
+    Image.ANTIALIAS = Image.Resampling.LANCZOS
+
 from moviepy.editor import (
     VideoFileClip, AudioFileClip, ImageClip, CompositeVideoClip,
     concatenate_videoclips, CompositeAudioClip
@@ -71,7 +75,6 @@ def make_subtitle_frame(text, highlight=False):
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     x, y = (W - tw) // 2, (H - th) // 2 + 80
 
-    # Dark pill backdrop for crisp readability
     pad = 36
     draw.rounded_rectangle(
         [x - pad, y - pad, x + tw + pad, y + th + pad],
@@ -88,7 +91,6 @@ def make_subtitle_frame(text, highlight=False):
     return np.array(img)
 
 def make_dynamic_bg(idx, dur):
-    # Generates sleek animated cyber-chart / luxury dark motion frame if stock clip unavailable
     W, H = 1080, 1920
     palettes = [
         ((8, 14, 28), (0, 245, 212)),
@@ -100,13 +102,11 @@ def make_dynamic_bg(idx, dur):
     img = Image.new("RGB", (W, H), bg_col)
     draw = ImageDraw.Draw(img)
 
-    # Subtle grid
     for gx in range(0, W, 90):
         draw.line([(gx, 0), (gx, H)], fill=(25, 35, 55), width=2)
     for gy in range(0, H, 90):
         draw.line([(0, gy), (W, gy)], fill=(25, 35, 55), width=2)
 
-    # Simulated glowing candlestick / trend wave
     pts = []
     for step in range(14):
         px = 80 + step * 72
@@ -117,13 +117,11 @@ def make_dynamic_bg(idx, dur):
 
     path = f"dyn_bg_{idx}.png"
     img.save(path)
-    # Smooth zoom-in motion (Ken Burns effect)
     return ImageClip(path).set_duration(dur).resize(lambda t: 1.0 + 0.08 * (t / max(dur, 0.1)))
 
 def make_dark_bgm(duration):
     sr = 44100
     def make_frame(t):
-        # Deep 65Hz sub-bass pulse + subtle rhythm
         pulse = 0.5 + 0.5 * np.sin(2 * np.pi * 2.0 * t)
         wave = 0.045 * pulse * np.sin(2 * np.pi * 65.0 * t)
         return np.column_stack([wave, wave])
@@ -141,7 +139,6 @@ async def render_and_publish(data):
     ]
     title = data.get("title", "Why 90% of Traders Fail in 30 Days #shorts")
 
-    # Fetch up to 7 real vertical stock videos from Pixabay
     stock_paths = []
     pix_key = os.environ.get("PIXABAY_API_KEY", "").strip()
     if pix_key:
@@ -172,11 +169,9 @@ async def render_and_publish(data):
         aud = AudioFileClip(mp3)
         dur = aud.duration + 0.12
 
-        # Pick real stock video if available, else dynamic chart motion
         if stock_paths:
             sp = stock_paths[idx % len(stock_paths)]
             vc = VideoFileClip(sp).without_audio()
-            # Crop/resize to 1080x1920 vertical
             vc = vc.resize(height=1920)
             if vc.w < 1080:
                 vc = vc.resize(width=1080)
