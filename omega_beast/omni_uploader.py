@@ -46,6 +46,11 @@ def _require_audit(metadata: dict[str, Any], label: str) -> None:
     report = metadata.get("audit_report")
     if not isinstance(report, dict) or report.get("passed") is not True or int(report.get("score", 0)) < 90:
         raise RuntimeError(f"APEX upload gate blocked {label}: valid >=90/100 audit report is missing")
+    if metadata.get("kind") == "short" and not metadata.get("parent_link_pending"):
+        parent_url = str(metadata.get("parent_video_url") or "")
+        expected = f"FULL 20-MINUTE DOCUMENTARY: {parent_url}"
+        if not parent_url or not str(metadata.get("description", "")).startswith(expected):
+            raise RuntimeError(f"APEX upload gate blocked {label}: parent URL must be the first description line")
 
 
 def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at: str) -> str:
@@ -53,8 +58,9 @@ def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at
     from googleapiclient.http import MediaFileUpload
     description = str(metadata["description"])
     hashtags = [str(tag) for tag in metadata.get("hashtags", []) if str(tag).startswith("#")]
-    if hashtags:
-        description = (description + "\n\n" + " ".join(hashtags))[:5000]
+    missing_hashtags = [tag for tag in hashtags if tag.casefold() not in description.casefold()]
+    if missing_hashtags:
+        description = (description + "\n\n" + " ".join(missing_hashtags))[:5000]
     body = {
         "snippet": {
             "title": str(metadata["title"])[:100],
@@ -242,7 +248,11 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
             f"SERIES PLAYLIST: {playlist_url}\n\n"
             + str(short_meta.get("description", ""))
         )[:4900]
-        short_meta["title"] = (str(short_meta["title"])[:88] + " #Shorts")[:100]
+        if "#shorts" not in str(short_meta["title"]).casefold():
+            short_meta["title"] = (str(short_meta["title"])[:52].rstrip() + " #Shorts")[:60]
+        short_meta["kind"] = "short"
+        short_meta["parent_video_url"] = parent_url
+        short_meta["parent_link_pending"] = False
         short_meta["tags"] = list(dict.fromkeys(
             list(short_meta.get("tags", [])) + ["Shorts", "documentary", "full documentary"]
         ))[:25]
