@@ -186,8 +186,11 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
             end = min(len(words), start + 120)
             if end - start < 90:
                 continue
-            chosen = [s for left, right, s in sentence_spans if right > start and left < end]
+            chosen = [sentence for left, right, sentence in sentence_spans if right > start and left < end]
             snippet = " ".join(chosen)
+            while chosen and _word_count(snippet) > 120:
+                chosen.pop()
+                snippet = " ".join(chosen)
             if _word_count(snippet) < 95:
                 continue
             lower = snippet.lower()
@@ -205,8 +208,6 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
         if any(not (end <= left - 50 or start >= right + 50) for left, right in selected_ranges):
             continue
         cleaned = snippet.strip()
-        if _word_count(cleaned) > 122:
-            cleaned = " ".join(WORD_RE.findall(cleaned)[:120])
         title_words = WORD_RE.findall(cleaned)[:5]
         short_title = " ".join(word.capitalize() for word in title_words).strip()
         if not short_title:
