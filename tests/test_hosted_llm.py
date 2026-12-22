@@ -66,7 +66,6 @@ class HostedLLMTests(unittest.TestCase):
             payload={"error": {"message": "temporarily overloaded"}},
             headers={"x-request-id": "req-123"},
         )
-        response.text = '{"error":{"message":"temporarily overloaded"}}'
         with patch("omega_beast.llm.time.sleep") as sleep, \
              self.assertRaises(llm.ProviderUnavailable) as raised:
             llm._post_with_backoff(lambda: response, "Gemini", attempts=4)
