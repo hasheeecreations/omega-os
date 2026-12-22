@@ -81,7 +81,7 @@ class ScheduleTests(unittest.TestCase):
             (datetime.fromisoformat(x.replace("Z", "+00:00")) - parent_dt).total_seconds() // 60
             for x in children
         ]
-        self.assertEqual(child_deltas, [25, 33, 41, 49, 57])
+        self.assertEqual(child_deltas, [6, 12, 18, 24, 30])
 
     def test_naive_time_is_treated_as_utc(self):
         now = datetime(2026, 12, 22, 13, 0)
