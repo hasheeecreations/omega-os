@@ -95,9 +95,10 @@ Google's current YouTube Data API documentation separates videos.insert into a d
 | commentThreads.insert | 60 | 50 | 3,000 |
 | thumbnails.set | 10 | 50 | 500 |
 | videos.list processing checks (up to 30 per parent) | up to 300 | 1 | up to 300 |
-| **Other-endpoint subtotal** | | | **up to 7,300 of 10,000** |
+| channels.list identity check (one per job) | 10 | 1 | 10 |
+| **Other-endpoint subtotal** | | | **up to 7,310 of 10,000** |
 
-This leaves an approximate 2,700-unit buffer for retries and ancillary calls at the maximum thumbnail-processing poll count. It is a budget estimate, not a guarantee: inspect the Google Cloud Console quota page and the current official quota calculator before increasing volume. Daily quota resets at midnight Pacific Time.
+This leaves an approximate 2,690-unit buffer for retries and ancillary calls at the maximum thumbnail-processing poll count. It is a budget estimate, not a guarantee: inspect the Google Cloud Console quota page and the current official quota calculator before increasing volume. Daily quota resets at midnight Pacific Time.
 
 quota_rotator.py does not switch credentials after quotaExceeded to bypass a quota limit. It stops/defer-fails that upload. If a token pool contains multiple profiles, each must explicitly be approved and target a different, identified channel; jobs are assigned deterministically across those channels. A one-channel daily run is designed to fit the currently documented default quotas without quota evasion.
 
