@@ -120,26 +120,60 @@ def _post_parent_comment(youtube, video_id: str, text: str) -> None:
 
 def _set_thumbnail(youtube, video_id: str, thumbnail_path: Path) -> None:
     from googleapiclient.http import MediaFileUpload
-    # Custom thumbnail support can become available only after YouTube processing finishes.
-    for attempt in range(8):
+
+    # Wait for YouTube processing, required for reliable custom-thumbnail attachment.
+    ready = False
+    for attempt in range(30):
         try:
-            _execute(youtube.thumbnails().set(
-                videoId=video_id,
-                media_body=MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg"),
+            details = _execute(youtube.videos().list(
+                part="status,processingDetails",
+                id=video_id,
             ))
-            return
         except Exception as exc:
             raise_if_quota_exceeded(exc)
-            if attempt == 7:
-                LOG.warning("Thumbnail upload failed after retries for %s: %s", video_id, exc)
-                return
-            time.sleep(min(20 * (attempt + 1), 90))
+            LOG.warning("Could not read processing state for %s: %s", video_id, exc)
+            break
+        items = details.get("items", [])
+        if not items:
+            break
+        status = items[0].get("status", {}).get("uploadStatus", "")
+        processing = items[0].get("processingDetails", {}).get("processingStatus", "")
+        if status == "processed" or processing == "succeeded":
+            ready = True
+            break
+        if status in {"failed", "rejected", "deleted"} or processing in {"failed", "terminated"}:
+            LOG.warning("YouTube processing failed for %s; skipping custom thumbnail", video_id)
+            return
+        LOG.info("Waiting for YouTube to process parent video %s (check %d/30)", video_id, attempt + 1)
+        time.sleep(20)
+    if not ready:
+        LOG.warning("Parent video %s is not processed yet; thumbnail will need a later retry", video_id)
+        return
+    try:
+        _execute(youtube.thumbnails().set(
+            videoId=video_id,
+            media_body=MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg"),
+        ))
+    except Exception as exc:
+        raise_if_quota_exceeded(exc)
+        LOG.warning("Thumbnail upload failed for %s: %s", video_id, exc)
+
+
+def _save_progress(path: Path | None, payload: dict[str, Any]) -> None:
+    if path is None:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(path)
 
 
 def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: dict[str, Any],
                               thumbnail: Path, short_items: list[dict[str, Any]],
                               parent_publish_at: str, short_publish_times: list[str],
-                              profile: CredentialProfile | None = None) -> dict[str, Any]:
+                              profile: CredentialProfile | None = None,
+                              progress_path: Path | None = None,
+                              topic: str | None = None) -> dict[str, Any]:
     """Upload parent first; all child Shorts receive its URL, first comment and series playlist."""
     if len(short_items) != 5 or len(short_publish_times) != 5:
         raise ValueError("Each parent documentary must have exactly five linked Shorts")
@@ -152,13 +186,34 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
         "Watch the full documentary first, followed by its five companion Shorts. "
         "Videos are arranged in the intended parent-to-Short sequence.",
     )
+    progress: dict[str, Any] = {
+        "job_index": job_index,
+        "topic": topic or long_metadata.get("topic") or long_metadata["title"],
+        "project_id": profile.project_id,
+        "channel_id": profile.channel_id,
+        "playlist_id": playlist_id,
+        "playlist_url": playlist_url,
+        "long_video_id": None,
+        "long_video_url": None,
+        "short_video_ids": [],
+        "parent_publish_at": parent_publish_at,
+        "short_publish_times": short_publish_times,
+        "status": "playlist_created",
+    }
+    _save_progress(progress_path, progress)
     parent_description = str(long_metadata["description"])
     long_metadata = dict(long_metadata)
     long_metadata["description"] = (parent_description + f"\n\nSERIES PLAYLIST\n{playlist_url}")[:4900]
     parent_id = _upload_file(youtube, long_video, long_metadata, parent_publish_at)
     parent_url = f"https://www.youtube.com/watch?v={parent_id}"
+    progress.update({"long_video_id": parent_id, "long_video_url": parent_url, "status": "parent_uploaded"})
+    _save_progress(progress_path, progress)
     _playlist_add(youtube, playlist_id, parent_id)
+    progress["status"] = "parent_added_to_playlist"
+    _save_progress(progress_path, progress)
     _set_thumbnail(youtube, parent_id, thumbnail)
+    progress["thumbnail_attached"] = True
+    _save_progress(progress_path, progress)
     try:
         _post_parent_comment(
             youtube, parent_id,
@@ -183,6 +238,9 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
         ))[:25]
         short_id = _upload_file(youtube, Path(item["video_path"]), short_meta, publish_at)
         short_ids.append(short_id)
+        progress["short_video_ids"] = list(short_ids)
+        progress["status"] = f"short_{index}_uploaded"
+        _save_progress(progress_path, progress)
         _playlist_add(youtube, playlist_id, short_id)
         try:
             _post_parent_comment(
@@ -195,7 +253,7 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
             LOG.warning("Short %d uploaded; first comment failed: %s", index, exc)
         LOG.info("Parent %s — child Short %d uploaded: %s", parent_id, index, short_id)
 
-    return {
+    final_result = {
         "job_index": job_index,
         "project_id": profile.project_id,
         "channel_id": profile.channel_id,
@@ -209,3 +267,5 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
         "status": "published_and_scheduled" if len(short_ids) == 5 else "partial",
         "note": "Top-level comments were posted where allowed; API does not pin them.",
     }
+    _save_progress(progress_path, final_result)
+    return final_result
