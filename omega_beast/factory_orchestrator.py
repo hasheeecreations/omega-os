@@ -214,8 +214,8 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     ]
     if research_lines:
         metadata["description"] = (
-            metadata["description"] + "\\n\\nRESEARCH LEADS (verify claims independently)\\n"
-            + "\\n".join(research_lines[:9])
+            metadata["description"] + "\n\nRESEARCH LEADS (verify claims independently)\n"
+            + "\n".join(research_lines[:9])
         )[:4900]
     metadata["description"] += (
         "\n\nThis documentary has five companion Shorts. See the series playlist after upload."
