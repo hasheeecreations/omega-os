@@ -7,47 +7,14 @@ import time
 from pathlib import Path
 from typing import Any
 
-import requests
-
 from .quota_rotator import CredentialProfile, profile_for_job, raise_if_quota_exceeded
+from .youtube_uploader import get_youtube_service
 
 LOG = logging.getLogger("omega_beast.omni_uploader")
 
 
 def _service(profile: CredentialProfile):
-    from google.oauth2.credentials import Credentials
-    from googleapiclient.discovery import build
-
-    response = requests.post(
-        "https://oauth2.googleapis.com/token",
-        data={
-            "client_id": profile.client_id,
-            "client_secret": profile.client_secret,
-            "refresh_token": profile.refresh_token,
-            "grant_type": "refresh_token",
-        },
-        timeout=30,
-    )
-    response.raise_for_status()
-    token_data = response.json()
-    access_token = token_data.get("access_token")
-    if not access_token:
-        raise RuntimeError("Google OAuth token refresh failed: " + str(token_data.get("error", "unknown error")))
-    credentials = Credentials(token=access_token, token_uri="https://oauth2.googleapis.com/token")
-    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
-    if profile.channel_id:
-        try:
-            channels = _execute(youtube.channels().list(part="id", mine=True))
-        except Exception as exc:
-            raise_if_quota_exceeded(exc)
-            raise
-        actual_ids = {str(item.get("id")) for item in channels.get("items", [])}
-        if profile.channel_id not in actual_ids:
-            raise RuntimeError(
-                f"OAuth profile {profile.name} resolved to channel(s) {sorted(actual_ids)}, "
-                f"not the configured channel_id {profile.channel_id}"
-            )
-    return youtube
+    return get_youtube_service(profile=profile)
 
 
 def _execute(request):
@@ -75,7 +42,14 @@ def _safe_tags(values: list[Any], max_chars: int = 500) -> list[str]:
     return result
 
 
+def _require_audit(metadata: dict[str, Any], label: str) -> None:
+    report = metadata.get("audit_report")
+    if not isinstance(report, dict) or report.get("passed") is not True or int(report.get("score", 0)) < 90:
+        raise RuntimeError(f"APEX upload gate blocked {label}: valid >=90/100 audit report is missing")
+
+
 def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at: str) -> str:
+    _require_audit(metadata, str(metadata.get('title', video_path.name)))
     from googleapiclient.http import MediaFileUpload
     description = str(metadata["description"])
     hashtags = [str(tag) for tag in metadata.get("hashtags", []) if str(tag).startswith("#")]
@@ -210,6 +184,9 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
     """Upload parent first; all child Shorts receive its URL, first comment and series playlist."""
     if len(short_items) != 5 or len(short_publish_times) != 5:
         raise ValueError("Each parent documentary must have exactly five linked Shorts")
+    _require_audit(long_metadata, "parent documentary")
+    for index, item in enumerate(short_items, start=1):
+        _require_audit(item.get("metadata", {}), f"Short {index}")
     profile = profile or profile_for_job(job_index)
     youtube = _service(profile)
 
@@ -286,6 +263,14 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
             LOG.warning("Short %d uploaded; first comment failed: %s", index, exc)
         LOG.info("Parent %s — child Short %d uploaded: %s", parent_id, index, short_id)
 
+    booster_result = {}
+    try:
+        from .post_publish_booster import boost_series
+        booster_result = boost_series(youtube, parent_id, long_metadata, short_ids)
+    except Exception as exc:
+        raise_if_quota_exceeded(exc)
+        LOG.warning("Post-publish booster failed (%s)", type(exc).__name__)
+
     final_result = {
         "job_index": job_index,
         "project_id": profile.project_id,
@@ -299,6 +284,7 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
         "short_publish_times": short_publish_times,
         "status": "published_and_scheduled" if len(short_ids) == 5 else "partial",
         "note": "Top-level comments were posted where allowed; API does not pin them.",
+        "post_publish_booster": booster_result,
     }
     _save_progress(progress_path, final_result)
     return final_result
