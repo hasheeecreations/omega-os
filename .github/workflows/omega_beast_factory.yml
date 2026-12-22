@@ -200,19 +200,33 @@ jobs:
       - name: Commit memory with the existing OMEGA_PAT
         env:
           GH_PUSH_TOKEN: ${{ secrets.OMEGA_PAT }}
+          GH_ACTION_TOKEN: ${{ github.token }}
         run: |
-          if [ -z "$GH_PUSH_TOKEN" ]; then
-            echo "OMEGA_PAT is missing; refusing to push without the configured repository credential."
-            exit 1
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote set-url origin "https://x-access-token:$GH_PUSH_TOKEN@github.com/hasheeecreations/omega-os.git"
           git add history/published_topics.json history/last_factory_run.json
           if git diff --cached --quiet; then
             echo "No topic-memory changes to commit."
             exit 0
           fi
           git commit -m "chore: update OMEGA topic memory [skip ci]"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+
+          push_with_token() {
+            local token="$1"
+            [ -n "$token" ] || return 1
+            git remote set-url origin "https://x-access-token:$token@github.com/hasheeecreations/omega-os.git"
+            git fetch origin "$GITHUB_REF_NAME" &&
+              git rebase "origin/$GITHUB_REF_NAME" &&
+              git push origin "HEAD:$GITHUB_REF_NAME"
+          }
+
+          if [ -n "$GH_PUSH_TOKEN" ] && push_with_token "$GH_PUSH_TOKEN"; then
+            echo "Topic memory pushed using OMEGA_PAT."
+          else
+            echo "::warning::OMEGA_PAT cannot push to this repository; retrying with the workflow GITHUB_TOKEN."
+            git rebase --abort || true
+            if [ -z "$GH_ACTION_TOKEN" ] || ! push_with_token "$GH_ACTION_TOKEN"; then
+              echo "::error::Both OMEGA_PAT and GITHUB_TOKEN failed to push topic memory."
+              exit 1
+            fi
+            echo "Topic memory pushed using GITHUB_TOKEN fallback."

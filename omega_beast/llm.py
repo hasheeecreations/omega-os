@@ -26,11 +26,26 @@ class ProviderRateLimit(ProviderTransientError):
 
 
 class ProviderUnavailable(ProviderTransientError):
-    """Provider returned a transient 5xx/timeout/transport failure."""
+    """Provider returned a transient 5xx/timeout/transport/structured-output failure."""
 
 
 class ProviderRequestError(RuntimeError):
     """A non-transient provider response such as authentication or bad request."""
+
+
+def _response_json(response: requests.Response) -> dict[str, Any]:
+    try:
+        payload = response.json()
+    except Exception:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _response_error_code(response: requests.Response) -> str:
+    error = _response_json(response).get("error", {})
+    if isinstance(error, dict):
+        return str(error.get("code", "")).strip().lower()
+    return ""
 
 
 def _response_details(response: requests.Response) -> str:
@@ -47,6 +62,9 @@ def _response_details(response: requests.Response) -> str:
         body = str(getattr(response, "text", "") or "")
     except Exception:
         body = ""
+    if not body:
+        payload = _response_json(response)
+        body = str(payload) if payload else ""
     body = re.sub(r"\s+", " ", body).strip()
     details = f"HTTP {status}"
     if request_id:
@@ -57,29 +75,45 @@ def _response_details(response: requests.Response) -> str:
 
 
 def _retry_delay(response: requests.Response, attempt: int) -> float:
+    """Honor provider retry hints, including Groq's retry seconds embedded in the 429 body."""
     headers = getattr(response, "headers", {}) or {}
-    retry_after = str(headers.get("Retry-After", "")).strip()
-    if retry_after:
-        try:
-            return min(30.0, max(0.5, float(retry_after)))
-        except ValueError:
-            pass
 
-    # Gemini sometimes returns google.rpc.RetryInfo.retryDelay in its error body.
-    try:
-        payload = response.json()
-        details = payload.get("error", {}).get("details", []) if isinstance(payload, dict) else []
-        for item in details:
-            if not isinstance(item, dict):
-                continue
-            delay_text = str(item.get("retryDelay", "")).strip()
-            match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)s", delay_text)
-            if match:
-                return min(30.0, max(0.5, float(match.group(1))))
-    except Exception:
-        pass
+    for header_name in ("Retry-After", "x-ratelimit-reset-tokens", "x-ratelimit-reset-requests"):
+        value = str(headers.get(header_name, "")).strip()
+        if not value:
+            continue
+        match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(ms|s|m)?", value, flags=re.IGNORECASE)
+        if match:
+            amount = float(match.group(1))
+            unit = (match.group(2) or "s").lower()
+            seconds = amount / 1000.0 if unit == "ms" else amount * 60.0 if unit == "m" else amount
+            return min(90.0, max(0.5, seconds))
 
-    return min(20.0, (2 ** attempt) + random.random())
+    payload = _response_json(response)
+    error = payload.get("error", {})
+    message = str(error.get("message", "")) if isinstance(error, dict) else ""
+    body_match = re.search(
+        r"(?:try again in|retry after)\s*([0-9]+(?:\.[0-9]+)?)\s*(ms|seconds?|secs?|s|minutes?|mins?|m)\b",
+        message,
+        flags=re.IGNORECASE,
+    )
+    if body_match:
+        amount = float(body_match.group(1))
+        unit = body_match.group(2).lower()
+        seconds = amount / 1000.0 if unit == "ms" else amount * 60.0 if unit in {"m", "min", "mins", "minute", "minutes"} else amount
+        return min(90.0, max(0.5, seconds))
+
+    # Gemini sends google.rpc.RetryInfo.retryDelay in some 429/503 responses.
+    details = error.get("details", []) if isinstance(error, dict) else []
+    for item in details:
+        if not isinstance(item, dict):
+            continue
+        delay_text = str(item.get("retryDelay", "")).strip()
+        match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)s", delay_text)
+        if match:
+            return min(90.0, max(0.5, float(match.group(1))))
+
+    return min(30.0, (2 ** attempt) + random.random())
 
 
 def _post_with_backoff(
@@ -87,7 +121,7 @@ def _post_with_backoff(
     provider: str,
     attempts: int = 4,
 ) -> requests.Response:
-    """Retry transient provider errors; retain actionable response diagnostics."""
+    """Retry transient HTTP failures and Groq's recoverable JSON-mode generation error."""
     if attempts < 1:
         raise ValueError("attempts must be at least one")
 
@@ -110,8 +144,27 @@ def _post_with_backoff(
             continue
 
         status = int(getattr(response, "status_code", 0) or 0)
+        details = _response_details(response)
+        error_code = _response_error_code(response)
+
+        # This is not an invalid API request: Groq sometimes returns an empty/invalid
+        # model generation for JSON mode. Re-sending the same idempotent generation
+        # request can succeed; after retries it is treated as a transient outage.
+        if status == 400 and error_code == "json_validate_failed":
+            if attempt + 1 < attempts:
+                delay = min(8.0, 1.0 * (2 ** attempt))
+                LOG.warning(
+                    "%s JSON-mode generation was rejected (%s); retry %d/%d in %.1fs",
+                    provider, details, attempt + 1, attempts - 1, delay,
+                )
+                time.sleep(delay)
+                continue
+            raise ProviderUnavailable(
+                f"{provider} repeatedly failed constrained JSON generation after "
+                f"{attempts} attempts ({details})"
+            )
+
         if status in TRANSIENT_HTTP_STATUSES:
-            details = _response_details(response)
             if attempt + 1 < attempts:
                 delay = _retry_delay(response, attempt)
                 LOG.warning(
@@ -129,7 +182,7 @@ def _post_with_backoff(
             )
 
         if status >= 400:
-            raise ProviderRequestError(f"{provider} rejected the request ({_response_details(response)})")
+            raise ProviderRequestError(f"{provider} rejected the request ({details})")
 
         return response
 
@@ -148,19 +201,25 @@ def _groq(prompt: str) -> dict[str, Any]:
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         json={
             "model": model,
-            "temperature": 0.75,
+            "temperature": 0.35,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": (
-                    "You are a research-minded documentary writer. Return one valid JSON object only. "
+                    "You are a research-minded documentary writer. Return one syntactically valid JSON object only. "
+                    "Use double quotes for every key and string, escape embedded quotes, and never add markdown. "
                     "Do not invent statistics, sources, quotations, dates or events."
                 )},
                 {"role": "user", "content": prompt},
             ],
         },
-        timeout=(10, 240),
+        timeout=(10, 150),
     ), "Groq")
-    return extract_json(response.json()["choices"][0]["message"]["content"])
+    try:
+        return extract_json(response.json()["choices"][0]["message"]["content"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ProviderUnavailable(
+            f"Groq returned HTTP 200 but no parseable JSON completion: {type(exc).__name__}: {exc}"
+        ) from exc
 
 
 def _gemini(prompt: str) -> dict[str, Any]:
@@ -175,22 +234,25 @@ def _gemini(prompt: str) -> dict[str, Any]:
         json={
             "contents": [{"parts": [{"text": prompt}]}],
             "generationConfig": {
-                "temperature": 0.75,
+                "temperature": 0.45,
                 "responseMimeType": "application/json",
                 "maxOutputTokens": 8192,
             },
         },
-        timeout=(10, 240),
+        timeout=(10, 120),
     ), "Gemini")
     payload = response.json()
     candidates = payload.get("candidates") or []
     if not candidates:
-        raise RuntimeError("Gemini response did not contain a candidate")
+        raise ProviderUnavailable("Gemini returned HTTP 200 without a candidate")
     parts = candidates[0].get("content", {}).get("parts", [])
     text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict))
     if not text.strip():
-        raise RuntimeError("Gemini response contained no text")
-    return extract_json(text)
+        raise ProviderUnavailable("Gemini returned HTTP 200 with no text")
+    try:
+        return extract_json(text)
+    except (TypeError, ValueError) as exc:
+        raise ProviderUnavailable(f"Gemini returned text that was not valid JSON: {exc}") from exc
 
 
 def _g4f(prompt: str) -> dict[str, Any]:
@@ -244,7 +306,8 @@ def generate_json(prompt: str) -> tuple[dict[str, Any] | None, str]:
             )
 
     enabled_names = {name for name, enabled, _ in configured if enabled}
-    # Mixed transient failures must also fail over: e.g. Groq 429 + Gemini 503.
+    # Mixed transient failures must also fail over: e.g. Groq 429 + Gemini 503,
+    # or Groq JSON-mode generation failure + Gemini 503.
     # Authentication, invalid-model and malformed-request errors never trigger g4f.
     if enabled_names == {"groq", "gemini"} and transient_failures == {"groq", "gemini"}:
         try:

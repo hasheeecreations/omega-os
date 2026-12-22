@@ -1,8 +1,6 @@
 name: OMEGA BEAST Free Video Factory
 
 on:
-  schedule:
-    - cron: "0 */6 * * *"
   workflow_dispatch:
     inputs:
       topic:

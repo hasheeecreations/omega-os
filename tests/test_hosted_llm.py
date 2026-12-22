@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import unittest
 from pathlib import Path
@@ -20,6 +21,10 @@ class FakeResponse:
 
     def json(self):
         return self._payload
+
+    @property
+    def text(self):
+        return json.dumps(self._payload)
 
 
 class HostedLLMTests(unittest.TestCase):
@@ -99,6 +104,48 @@ class HostedLLMTests(unittest.TestCase):
                 llm.generate_json("return JSON")
         fallback.assert_not_called()
 
+    def test_groq_retry_uses_exact_wait_from_429_error_message(self):
+        response = FakeResponse(
+            status_code=429,
+            payload={"error": {"message": "Please try again in 14.8725s."}},
+        )
+        with patch("omega_beast.llm.time.sleep") as sleep, \
+             self.assertRaises(llm.ProviderRateLimit):
+            llm._post_with_backoff(lambda: response, "Groq", attempts=2)
+        self.assertAlmostEqual(sleep.call_args.args[0], 14.8725, places=3)
+
+    def test_groq_json_validate_failed_is_retried_and_can_recover(self):
+        invalid = FakeResponse(
+            status_code=400,
+            payload={"error": {"code": "json_validate_failed", "message": "Failed to validate JSON"}},
+        )
+        success = FakeResponse(payload={"choices": [{"message": {"content": '{"recovered": true}'}}]})
+        with patch.dict(os.environ, {"GROQ_API_KEY": "test-groq"}, clear=False), \
+             patch("omega_beast.llm.requests.post", side_effect=[invalid, success]) as post, \
+             patch("omega_beast.llm.time.sleep"):
+            result = llm._groq("return JSON")
+        self.assertEqual(result, {"recovered": True})
+        self.assertEqual(post.call_count, 2)
+
+    def test_groq_json_validate_failed_exhaustion_is_transient(self):
+        invalid = FakeResponse(
+            status_code=400,
+            payload={"error": {"code": "json_validate_failed", "message": "Failed to validate JSON"}},
+        )
+        with patch("omega_beast.llm.time.sleep"), \
+             self.assertRaises(llm.ProviderUnavailable):
+            llm._post_with_backoff(lambda: invalid, "Groq", attempts=3)
+
+    def test_g4f_runs_for_groq_json_validation_failure_and_gemini_503(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"}, clear=False), \
+             patch("omega_beast.llm._groq", side_effect=llm.ProviderUnavailable("Groq json_validate_failed")), \
+             patch("omega_beast.llm._gemini", side_effect=llm.ProviderUnavailable("Gemini HTTP 503")), \
+             patch("omega_beast.llm._g4f", return_value={"fallback": True}) as fallback:
+            result, provider = llm.generate_json("return JSON")
+        self.assertEqual(result, {"fallback": True})
+        self.assertEqual(provider, "g4f-keyless")
+        fallback.assert_called_once()
+
 
 class WorkflowSafetyTests(unittest.TestCase):
     def test_no_github_workflow_installs_or_starts_ollama(self):
@@ -136,6 +183,14 @@ class WorkflowSafetyTests(unittest.TestCase):
         finalizer = source.split("  finalize-memory:", 1)[1]
         self.assertIn("pip install -r requirements.txt", finalizer)
         self.assertIn("GH_PUSH_TOKEN: ${{ secrets.OMEGA_PAT }}", finalizer)
+        self.assertIn("GH_ACTION_TOKEN: ${{ github.token }}", finalizer)
+        self.assertIn("push_with_token \"$GH_ACTION_TOKEN\"", finalizer)
+
+    def test_legacy_factory_does_not_run_on_a_competing_schedule(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / ".github" / "workflows" / "omega_swarm.yml").read_text(encoding="utf-8")
+        self.assertNotIn("schedule:", source)
+        self.assertIn("workflow_dispatch:", source)
 
 
 if __name__ == "__main__":
