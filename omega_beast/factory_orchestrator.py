@@ -76,7 +76,7 @@ def _short_metadata(topic: str, parent_title: str, moment, index: int, attributi
         license_name = item.get("license") or "License details not supplied"
         credits.append(f"{item.get('title', 'Media')} — {item.get('creator', 'Unknown')} ({license_name}) {source}".strip())
     if credits:
-        description += "\\n\\nMEDIA CREDITS\\n" + "\\n".join(dict.fromkeys(credits))
+        description += "\n\nMEDIA CREDITS\n" + "\n".join(dict.fromkeys(credits))
     metadata = {
         "title": title[:88],
         "description": description,
