@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import Settings
-from .media_forge import MediaForge
+from .video_editor import VideoEditor
 from .omni_uploader import publish_parent_and_shorts
 from .peak_scheduler import schedule_for_job
 from .quota_rotator import profile_for_job
@@ -129,7 +129,7 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
         media_duration(voice_dir / f"voice_{index:04d}.wav")
         for index in range(len(documentary.micro_chapters))
     ]
-    forge = MediaForge(
+    forge = VideoEditor(
         root=settings.root,
         work_dir=work_dir / "render_long",
         width=1920,
@@ -137,11 +137,10 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
         fps=settings.fps,
         max_workers=int(os.getenv("OMEGA_RENDER_WORKERS", "4")),
     )
-    long_video_only, long_attributions = forge.render_chunks(
-        documentary.micro_chapters, audio.words, segment_durations, duration
-    )
     long_output = output_dir / f"{safe_filename(documentary.title)}-long.mp4"
-    forge.mux_master_audio(long_video_only, audio.audio_path, duration, long_output)
+    long_output, long_attributions = forge.render_documentary(
+        documentary.micro_chapters, audio, segment_durations, long_output
+    )
 
     # Thumbnail uses a licensed source image when available, otherwise an original abstract fallback.
     thumbnail_source = None
@@ -160,7 +159,7 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     for short_index, moment in enumerate(documentary.shorts, start=1):
         short_work = work_dir / f"short-{short_index:02d}"
         short_work.mkdir(parents=True, exist_ok=True)
-        short_forge = MediaForge(
+        short_forge = VideoEditor(
             root=settings.root,
             work_dir=short_work,
             width=1080,
@@ -181,16 +180,13 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
                 f"Short {short_index} is {short_audio.duration:.1f}s; expected 35-55s. "
                 "Regenerate/trim the extracted moment rather than publishing a mismatched cut."
             )
-        short_visual = short_work / "visual.mp4"
-        _, short_credits = short_forge.render_short_visual(
+        short_output = output_dir / f"short-{short_index:02d}.mp4"
+        _, short_credits = short_forge.render_short(
             title=moment.title,
             visual_query=short_segment.visual_query,
-            duration=short_audio.duration,
-            words=short_audio.words,
-            output=short_visual,
+            audio=short_audio,
+            output=short_output,
         )
-        short_output = output_dir / f"short-{short_index:02d}.mp4"
-        short_forge.mux_master_audio(short_visual, short_audio.audio_path, short_audio.duration, short_output)
         short_attributions.extend(short_credits)
         short_outputs.append({
             "video_path": str(short_output),
