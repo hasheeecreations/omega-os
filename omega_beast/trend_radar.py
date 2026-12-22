@@ -129,6 +129,16 @@ def build_daily_topic_plan(root, count: int = 10, region: str = "US",
     raw = gather_candidates(region, subreddits)
     stop_words = {"the", "and", "for", "with", "from", "how", "why", "what", "this", "that", "into"}
     niche_tokens = {token for token in re.findall(r"[a-z0-9]{3,}", niche.lower()) if token not in stop_words}
+    niche_aliases = {
+        "finance": {"financial", "money", "investing", "investment", "stocks", "stock", "markets", "market", "banking", "economy", "crypto", "trading"},
+        "personalfinance": {"financial", "money", "investing", "investment", "stocks", "stock", "banking", "economy", "budget", "debt"},
+        "business": {"startup", "founder", "company", "companies", "entrepreneur", "corporate", "businesses", "revenue"},
+        "technology": {"tech", "ai", "software", "cybersecurity", "robotics", "chips", "computing", "internet", "semiconductor"},
+        "improvement": {"habits", "habit", "productivity", "discipline", "focus", "learning", "career", "mindset", "growth"},
+        "self": {"habits", "habit", "productivity", "discipline", "focus", "learning", "career", "mindset", "growth"},
+    }
+    for token in list(niche_tokens):
+        niche_tokens.update(niche_aliases.get(token, set()))
     for candidate in raw:
         topic_tokens = {token for token in re.findall(r"[a-z0-9]{3,}", str(candidate.get("topic", "")).lower()) if token not in stop_words}
         overlap = len(niche_tokens & topic_tokens)
