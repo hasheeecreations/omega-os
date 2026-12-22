@@ -226,7 +226,7 @@ def generate_documentary(topic: str, niche: str, research_headlines: list[dict[s
     research_headlines = research_headlines or []
     headline_lines = [str(item.get("title", "")) for item in research_headlines if item.get("title")]
     research_context = "\n".join(f"- {line}" for line in headline_lines[:8])
-    outline_prompt = f"""Create a logical 12-chapter documentary outline for the topic: {topic}
+    outline_prompt = f"""Create a logical {chapter_count}-chapter documentary outline for the topic: {topic}
 Niche: {niche}
 Use a cold open and pattern-interrupt in chapter one, 10-12 deep-dive chapter topics, and a climax/conclusion at the end.
 The outline must be evidence-minded, non-repetitive, and suitable for an 18-22 minute narration.
