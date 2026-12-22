@@ -1,48 +1,72 @@
-name: OMEGA BEAST v3 — 10 Long + 50 Shorts Daily Factory
+name: OMEGA-OS APEX V4 — Universal Multi-Niche Content Engine
 
 on:
   schedule:
     - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
-      publish_timezone:
-        description: "IANA timezone for peak-hour publishing"
+      niche_mode:
+        description: "Select a niche profile or automatically rotate the niche by day"
         required: true
-        default: "America/New_York"
+        default: auto_rotate
+        type: choice
+        options:
+          - auto_rotate
+          - tech_ai
+          - finance_wealth
+          - dark_psychology
+          - history_mysteries
+          - space_science
+          - true_crime
+          - custom
+      custom_niche:
+        description: "Used only with niche_mode=custom; enter any subject or niche"
+        required: false
+        type: string
+      publish_timezone:
+        description: "IANA timezone for the Tier-1 evening release window"
+        required: true
+        default: America/New_York
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: omega-beast-v3-daily-factory
+  group: omega-os-apex-v4-daily-factory
   cancel-in-progress: false
 
 env:
   PYTHON_VERSION: "3.11"
-  OMEGA_REGION: "US"
-  OMEGA_NICHE: "personal finance, business, technology and self improvement"
-  OMEGA_SUBREDDITS: "technology,business,worldnews,science,personalfinance,Entrepreneur,investing,history,geopolitics"
-  OMEGA_AUTO_TREND: "true"
-  OMEGA_FORMAT: "long"
-  OMEGA_UPLOAD: "true"
+  OMEGA_NICHE_MODE: ${{ inputs.niche_mode || 'auto_rotate' }}
+  OMEGA_CUSTOM_NICHE: ${{ inputs.custom_niche || '' }}
   OMEGA_PUBLISH_TIMEZONE: ${{ inputs.publish_timezone || 'America/New_York' }}
-  OMEGA_VOICE: "en-US-AndrewNeural"
-  OMEGA_LONG_VOICE_RATE: "+8%"
-  OMEGA_SHORT_VOICE_RATE: "+10%"
+  OMEGA_REGION: "US"
+  OMEGA_UPLOAD: "true"
+  OMEGA_FORMAT: "long"
   OMEGA_CHAPTER_COUNT: "10"
   OMEGA_MIN_LONG_WORDS: "3400"
+  OMEGA_LONG_MIN_SECONDS: "1080"
+  OMEGA_LONG_MAX_SECONDS: "1320"
   OMEGA_RENDER_WORKERS: "4"
+  OMEGA_FFMPEG_PRESET: "veryfast"
   OLLAMA_MODEL: "qwen2.5:3b"
   OLLAMA_BASE_URL: "http://127.0.0.1:11434"
+  YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+  YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+  YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+  GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+  GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+  PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+  OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
+  YT_PRIVACY: "private"
+  YT_CATEGORY_ID: "27"
 
 jobs:
   plan:
-    name: Omni-Trend Radar — select 10 fresh topics
+    name: Niche Director + Trend Radar + SEO Feedback
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    outputs:
-      plan_created: ${{ steps.export.outputs.created }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,19 +79,30 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Build daily topic plan
-        run: python -m omega_beast.factory_orchestrator plan --output factory-plan/plan.json --count 10
-      - name: Export plan timestamp
-        id: export
-        run: echo "created=$(python -c 'import json; print(json.load(open("factory-plan/plan.json"))["created_at"])')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - name: Resolve niche profile and collect SEO feedback
+        run: |
+          python -m omega_beast.niche_director \
+            --mode "$OMEGA_NICHE_MODE" \
+            --custom-niche "$OMEGA_CUSTOM_NICHE"
+          python -m omega_beast.factory_orchestrator plan \
+            --output factory-plan/plan.json \
+            --count 10
+      - name: Upload daily topic plan
+        uses: actions/upload-artifact@v4
         with:
-          name: omega-v3-topic-plan
+          name: omega-apex-v4-topic-plan
           path: factory-plan/plan.json
+          retention-days: 2
+      - name: Upload updated niche SEO memory
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-apex-v4-seo-memory
+          path: seo_memory/winning_patterns.json
+          if-no-files-found: ignore
           retention-days: 2
 
   render-and-publish:
-    name: "Factory job ${{ matrix.job_index }} — 1 Long + 5 Shorts"
+    name: "APEX worker ${{ matrix.job_index }} — 1 Long + 5 Shorts"
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -76,16 +111,6 @@ jobs:
       max-parallel: 10
       matrix:
         job_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    env:
-      YOUTUBE_TOKEN_POOL_JSON: ${{ secrets.YOUTUBE_TOKEN_POOL_JSON }}
-      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      YT_PRIVACY: "private"
-      YT_CATEGORY_ID: "27"
-      OMEGA_RENDER_WORKERS: "4"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,12 +131,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.ollama/models
-          key: omega-ollama-qwen25-3b-${{ runner.os }}-v1
+          key: omega-apex-v4-ollama-qwen25-3b-${{ runner.os }}-v1
       - uses: actions/download-artifact@v4
         with:
-          name: omega-v3-topic-plan
+          name: omega-apex-v4-topic-plan
           path: factory-plan
-      - name: Start keyless local LLM, generate documentary and publish its Shorts
+      - name: Start local LLM, generate bundle and run all five audits
         env:
           JOB_INDEX: ${{ matrix.job_index }}
         run: |
@@ -130,50 +155,65 @@ jobs:
             --job-index "$JOB_INDEX" \
             --plan factory-plan/plan.json \
             --output-root output
-      - name: Upload compact job result for the single-writer finalizer
+      - name: Upload per-job result and audit reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: omega-v3-job-result-${{ matrix.job_index }}
+          name: omega-apex-v4-job-result-${{ matrix.job_index }}
           path: output/job-*/factory_result.json
           if-no-files-found: ignore
-          retention-days: 2
+          retention-days: 3
 
   finalize-memory:
-    name: Persist published-topic memory
+    name: Persist topic and SEO memory to main
     needs: [plan, render-and-publish]
-    if: always() && needs.plan.result == 'success'
+    if: always() && needs.plan.result == 'success' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: main
           fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Download successful matrix results
+      - name: Download matrix result artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: omega-v3-job-result-*
+          pattern: omega-apex-v4-job-result-*
           path: factory-results
           merge-multiple: true
           if-no-artifact-found: warn
-      - name: Merge topic memory and run summary
+      - name: Restore latest channel SEO feedback
+        uses: actions/download-artifact@v4
+        with:
+          name: omega-apex-v4-seo-memory
+          path: seo_memory
+          if-no-artifact-found: warn
+      - name: Merge persistent topic memory
         run: |
           python -m omega_beast.factory_orchestrator finalize \
             --results-dir factory-results \
             --history-file history/published_topics.json
-      - name: Commit memory once (avoid matrix write races)
+      - name: Commit topic and SEO memory via the existing OMEGA_PAT
+        env:
+          GH_PUSH_TOKEN: ${{ secrets.OMEGA_PAT }}
         run: |
+          if [ -z "$GH_PUSH_TOKEN" ]; then
+            echo "OMEGA_PAT is not configured; memory artifacts remain available but cannot be committed."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add history/published_topics.json history/last_factory_run.json
+          git remote set-url origin "https://x-access-token:${GH_PUSH_TOKEN}@github.com/hasheeecreations/omega-os.git"
+          git add history/published_topics.json history/last_factory_run.json seo_memory/winning_patterns.json
           if git diff --cached --quiet; then
-            echo "No topic-memory changes to commit."
+            echo "No persistent memory changes to commit."
             exit 0
           fi
-          git commit -m "chore: update OMEGA BEAST v3 topic memory [skip ci]"
-          git pull --rebase origin "$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+          git commit -m "chore(apex): update topic and SEO memory [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
