@@ -101,13 +101,14 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     )
     filter_complex = ";".join(filters)
     args += [
+        "-filter_complex_threads", "1", "-filter_threads", "1",
         "-filter_complex", filter_complex, "-map", "[outv]",
         "-an", "-t", f"{duration:.5f}", "-r", str(fps),
         "-c:v", "libx264", "-preset", spec.get("preset", "veryfast"),
         "-crf", str(spec.get("crf", 22)), "-pix_fmt", "yuv420p",
         "-profile:v", "high", "-level:v", "4.2",
         "-g", str(fps * 2), "-keyint_min", str(fps * 2), "-sc_threshold", "0",
-        "-movflags", "+faststart", str(output),
+        "-threads", "1", "-movflags", "+faststart", str(output),
     ]
     run_command(args, cwd=work_dir, timeout=max(900, int(duration * 25)))
     if output.stat().st_size < 50_000:
