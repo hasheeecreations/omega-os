@@ -34,7 +34,20 @@ def _service(profile: CredentialProfile):
     if not access_token:
         raise RuntimeError("Google OAuth token refresh failed: " + str(token_data.get("error", "unknown error")))
     credentials = Credentials(token=access_token, token_uri="https://oauth2.googleapis.com/token")
-    return build("youtube", "v3", credentials=credentials, cache_discovery=False)
+    youtube = build("youtube", "v3", credentials=credentials, cache_discovery=False)
+    if profile.channel_id:
+        try:
+            channels = _execute(youtube.channels().list(part="id", mine=True))
+        except Exception as exc:
+            raise_if_quota_exceeded(exc)
+            raise
+        actual_ids = {str(item.get("id")) for item in channels.get("items", [])}
+        if profile.channel_id not in actual_ids:
+            raise RuntimeError(
+                f"OAuth profile {profile.name} resolved to channel(s) {sorted(actual_ids)}, "
+                f"not the configured channel_id {profile.channel_id}"
+            )
+    return youtube
 
 
 def _execute(request):
