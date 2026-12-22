@@ -119,7 +119,7 @@ Previous-chapter continuity summary: {previous_summary or "Opening chapter."}
 Source notes from public feeds (headlines are leads, not verified evidence):
 {research_context or "No external headline notes available."}
 
-Write 275-330 words of original spoken narration in natural, vivid English.
+Write 300-330 words of original spoken narration in natural, vivid English.
 For chapter 1, start with a two-sentence cold open that creates a precise curiosity gap; then use a pattern interrupt and clearly state what the viewer will understand.
 For every chapter, include a concrete example or explanatory analogy, distinguish established facts from uncertainty, and end with an unresolved question or forward reference.
 At roughly each third of the overall documentary, place a natural open loop that is paid off later; do not use repetitive fake cliffhangers.
@@ -127,7 +127,7 @@ For the final chapter, deliver the climax and resolve the main promise.
 Do not invent statistics, quotations, named studies, dates, or attributed claims. If a detail is not supported by the source notes or general well-established knowledge, label it as an example or uncertainty.
 Avoid padding, repeated thesis statements, generic motivational filler, or unsupported accusations.
 Return valid JSON only:
-{{"narration":"275-330 spoken words","visual_query":"one concrete visual-search query","key_points":["point one","point two"],"continuity_summary":"two sentences for the next chapter"}}
+{{"narration":"300-330 spoken words","visual_query":"one concrete visual-search query","key_points":["point one","point two"],"continuity_summary":"two sentences for the next chapter"}}
 Do not include markdown fences."""
 
 
@@ -205,7 +205,7 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
         if _word_count(cleaned) > 112:
             cleaned = " ".join(WORD_RE.findall(cleaned)[:108])
         selected.append(ShortMoment(
-            title=f"The Turning Point: {chapter_number}",
+            title=f"Chapter {chapter_number}: Key Moment",
             text=cleaned + " The complete documentary is linked below.",
             hashtags=["#Shorts", "#Explained", "#Documentary"],
             source_chapter=chapter_number,
@@ -220,7 +220,7 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
 
 
 def generate_documentary(topic: str, niche: str, research_headlines: list[dict[str, str]] | None = None,
-                         chapter_count: int = 12, minimum_words: int = 3000) -> DocumentaryScript:
+                         chapter_count: int = 10, minimum_words: int = 3000) -> DocumentaryScript:
     if not 10 <= chapter_count <= 12:
         raise ValueError("A documentary must contain 10-12 chapters")
     research_headlines = research_headlines or []
@@ -246,12 +246,12 @@ Do not invent breaking-news facts or use fake statistics."""
         prompt = _chapter_prompt(topic, niche, chapter_title, index, len(chapter_titles), previous_summary, research_context)
         data, chapter_provider = _json_call(prompt, f"chapter {index}")
         narration = re.sub(r"\s+", " ", str(data.get("narration", ""))).strip()
-        if _word_count(narration) < 245:
-            retry_prompt = prompt + "\nThe previous attempt was too short. Ensure the narration contains at least 275 words and no more than 330 words."
+        if _word_count(narration) < 300:
+            retry_prompt = prompt + "\nThe previous attempt was too short. Ensure the narration contains at least 300 words and no more than 330 words."
             data, chapter_provider = _json_call(retry_prompt, f"chapter {index} length retry")
             narration = re.sub(r"\s+", " ", str(data.get("narration", ""))).strip()
         word_total = _word_count(narration)
-        if word_total < 245:
+        if word_total < 300:
             raise RuntimeError(f"Chapter {index} is too short ({word_total} words); refusing to pad with filler")
         if index == 1:
             body_sentences = _sentences(narration)
