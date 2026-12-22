@@ -17,8 +17,8 @@ def _next_peak_start(now: datetime, zone_name: str = "America/New_York") -> date
     zone = ZoneInfo(zone_name)
     local_now = now.astimezone(zone)
     candidate = local_now.replace(hour=17, minute=0, second=0, microsecond=0)
-    # Reserve at least three hours for parent/child uploads before the first release slot.
-    if candidate <= local_now + timedelta(hours=3):
+    # Reserve an eight-hour production window (the matrix job timeout is six hours) before the first release slot.
+    if candidate <= local_now + timedelta(hours=8):
         candidate += timedelta(days=1)
     return candidate
 
