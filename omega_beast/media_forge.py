@@ -82,7 +82,11 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
         raise RuntimeError("A micro-chapter must have at least one video or image asset")
     ass_path = Path(spec["ass_path"])
     frames = max(1, int(round(duration * fps)))
-    part_duration = duration / len(media_paths)
+    scene_seconds = max(2.5, min(3.5, float(spec.get("scene_seconds", 3.0))))
+    scene_count = max(1, int(math.ceil(duration / scene_seconds)))
+    scene_durations = [min(scene_seconds, max(0.01, duration - index * scene_seconds))
+                       for index in range(scene_count)]
+    render_assets = [media_paths[index % len(media_paths)] for index in range(scene_count)]
     timeline_offset = float(spec.get("timeline_offset", 0.0))
     full_duration = max(0.1, float(spec.get("full_duration", duration)))
     progress_expr = f"min((t+{timeline_offset:.5f})/{full_duration:.5f},1)"
@@ -92,7 +96,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     brightness = float(grade.get("brightness", -0.01))
     gamma = float(grade.get("gamma", 1.0))
     args: list[str] = ["ffmpeg", "-y"]
-    for media_path in media_paths:
+    for media_path, part_duration in zip(render_assets, scene_durations):
         suffix = media_path.suffix.lower()
         if suffix in {".mp4", ".webm", ".ogv", ".mov", ".m4v"}:
             args += ["-stream_loop", "-1", "-t", f"{part_duration:.5f}", "-i", str(media_path)]
@@ -100,7 +104,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
             args += ["-loop", "1", "-framerate", str(fps), "-t", f"{part_duration:.5f}", "-i", str(media_path)]
     filters = []
     labels = []
-    for index in range(len(media_paths)):
+    for index in range(len(render_assets)):
         label = f"v{index}"
         labels.append(f"[{label}]")
         filters.append(
@@ -114,7 +118,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
             "format=yuv420p"
             f"[{label}]"
         )
-    filters.append("".join(labels) + f"concat=n={len(media_paths)}:v=1:a=0[base]")
+    filters.append("".join(labels) + f"concat=n={len(render_assets)}:v=1:a=0[base]")
     font_dir = spec["font_dir"].replace("'", "")
     filters.append(
         f"[base]drawbox=x=0:y=0:w='iw*{progress_expr}':h=8:color=0x20D9E8@0.95:t=fill,"
@@ -229,6 +233,7 @@ class MediaForge:
                 "fps": self.fps,
                 "preset": os.getenv("OMEGA_FFMPEG_PRESET", "veryfast"),
                 "color_grade": json.loads(os.getenv("OMEGA_COLOR_GRADE", "{}") or "{}"),
+                "scene_seconds": float(os.getenv("OMEGA_SCENE_SECONDS", "3.0")),
             })
             offset += duration
         if abs(offset - total_duration) > max(2.0, total_duration * 0.02):
@@ -331,6 +336,7 @@ class MediaForge:
             "fps": self.fps,
             "preset": os.getenv("OMEGA_FFMPEG_PRESET", "veryfast"),
             "color_grade": json.loads(os.getenv("OMEGA_COLOR_GRADE", "{}") or "{}"),
+            "scene_seconds": float(os.getenv("OMEGA_SCENE_SECONDS", "3.0")),
         }
         try:
             _render_chapter_worker(spec)
