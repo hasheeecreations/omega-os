@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+from omega_beast.memory_bank import MemoryBank, similarity
+from omega_beast.peak_scheduler import build_publish_schedule, schedule_for_job
+from omega_beast.quota_rotator import load_profiles, profile_for_job
+from omega_beast.script_architect import split_micro_chapters, extract_short_moments
+from omega_beast.thumbnail_engine import build_thumbnail
+from omega_beast.visual_engine import create_fallback_image
+
+
+def _make_chapters(count=10):
+    chapters = []
+    for index in range(count):
+        sentences = []
+        for sentence_index in range(15):
+            sentences.append(
+                f"The hidden consequence in chapter {index + 1} matters because this overlooked decision "
+                f"changes the evidence, the risk, and the outcome for everyone involved in this story."
+            )
+        narration = " ".join(sentences)
+        chapters.append({
+            "title": f"Investigation chapter {index + 1}",
+            "narration": narration,
+            "visual_query": "archival investigation documentary",
+            "word_count": len(narration.split()),
+        })
+    return chapters
+
+
+class TopicMemoryTests(unittest.TestCase):
+    def test_similarity_detects_exact_and_near_duplicates(self):
+        self.assertEqual(similarity("The hidden cost of debt", "The hidden cost of debt"), 1.0)
+        self.assertGreater(similarity("The hidden cost of debt", "Hidden cost of debt"), 0.67)
+
+    def test_history_rejects_old_and_semantic_duplicate_topics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "published_topics.json"
+            bank = MemoryBank(path)
+            added = bank.record_many([{"topic": "The hidden cost of debt", "status": "published"}])
+            self.assertEqual(added, 1)
+            selected = bank.select_unique([
+                {"topic": "The hidden cost of debt", "score": 100},
+                {"topic": "Hidden cost of debt", "score": 90},
+                {"topic": "How solar panels work", "score": 80},
+            ], limit=10)
+            self.assertEqual([item["topic"] for item in selected], ["How solar panels work"])
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(len(payload["topics"]), 1)
+
+
+class ScheduleTests(unittest.TestCase):
+    def test_daily_factory_has_10_parent_and_50_child_slots(self):
+        now = datetime(2026, 12, 22, 13, 0, tzinfo=timezone.utc)
+        slots = build_publish_schedule(now=now)
+        self.assertEqual(len(slots), 60)
+        self.assertEqual(sum(1 for slot in slots if slot.kind == "long"), 10)
+        self.assertEqual(sum(1 for slot in slots if slot.kind == "short"), 50)
+        self.assertEqual(slots[0].kind, "long")
+        self.assertEqual(slots[1].kind, "short")
+        self.assertEqual(slots[1].parent_index, 1)
+
+    def test_schedule_uses_future_utc_publish_times(self):
+        now = datetime(2026, 12, 22, 13, 0, tzinfo=timezone.utc)
+        parent, children = schedule_for_job(10, now=now)
+        self.assertEqual(len(children), 5)
+        self.assertTrue(parent.endswith("Z"))
+        self.assertEqual(len(set(children)), 5)
+        parent_dt = datetime.fromisoformat(parent.replace("Z", "+00:00"))
+        self.assertTrue(all(datetime.fromisoformat(x.replace("Z", "+00:00")) > parent_dt for x in children))
+
+    def test_naive_time_is_treated_as_utc(self):
+        now = datetime(2026, 12, 22, 13, 0)
+        slots = build_publish_schedule(now=now)
+        self.assertEqual(len(slots), 60)
+
+
+class DocumentaryTests(unittest.TestCase):
+    def test_micro_chapter_split_produces_parallel_sized_units(self):
+        chapters = _make_chapters()
+        micro = split_micro_chapters(chapters, target_words=165)
+        self.assertGreaterEqual(len(micro), 15)
+        self.assertLessEqual(len(micro), 30)
+        self.assertTrue(all(item.text and item.visual_query for item in micro))
+
+    def test_five_shorts_are_extracted_from_long_script(self):
+        moments = extract_short_moments(_make_chapters(), count=5)
+        self.assertEqual(len(moments), 5)
+        self.assertTrue(all(75 <= len(moment.text.split()) <= 120 for moment in moments))
+        self.assertTrue(all("complete documentary is linked below" in moment.text for moment in moments))
+
+
+class QuotaProfileTests(unittest.TestCase):
+    def test_single_profile_fallback(self):
+        env = {
+            "YT_CLIENT_ID": "client",
+            "YT_CLIENT_SECRET": "secret",
+            "YT_REFRESH_TOKEN": "refresh",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            os.environ.pop("YOUTUBE_TOKEN_POOL_JSON", None)
+            profiles = load_profiles()
+            self.assertEqual(len(profiles), 1)
+            self.assertEqual(profile_for_job(10, profiles).name, "default")
+
+    def test_multi_profile_requires_approved_distinct_channels(self):
+        pool = [
+            {"project_id": "p1", "client_id": "a", "client_secret": "b", "refresh_token": "c", "approved": True, "channel_id": "UC_A"},
+            {"project_id": "p2", "client_id": "d", "client_secret": "e", "refresh_token": "f", "approved": True, "channel_id": "UC_B"},
+        ]
+        with patch.dict(os.environ, {"YOUTUBE_TOKEN_POOL_JSON": json.dumps(pool)}, clear=False):
+            profiles = load_profiles()
+        self.assertEqual(profile_for_job(2, profiles).channel_id, "UC_B")
+        pool[1]["channel_id"] = "UC_A"
+        with patch.dict(os.environ, {"YOUTUBE_TOKEN_POOL_JSON": json.dumps(pool)}, clear=False):
+            with self.assertRaises(RuntimeError):
+                load_profiles()
+
+
+class ThumbnailTests(unittest.TestCase):
+    def test_thumbnail_is_mobile_readable_1280_by_720(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = create_fallback_image(root / "source.jpg", "documentary investigation", 1280, 720, 7)
+            output = build_thumbnail(source, "The Hidden Cost of Debt", "debt", root / "thumbnail.jpg")
+            from PIL import Image
+            with Image.open(output) as image:
+                self.assertEqual(image.size, (1280, 720))
+                self.assertEqual(image.format, "JPEG")
+
+
+if __name__ == "__main__":
+    unittest.main()
