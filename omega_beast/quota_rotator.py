@@ -48,7 +48,7 @@ def load_profiles() -> list[CredentialProfile]:
                 client_secret=str(entry["client_secret"]),
                 refresh_token=str(entry["refresh_token"]),
                 channel_id=str(entry.get("channel_id") or "") or None,
-                approved=bool(entry.get("approved", False)),
+                approved=entry.get("approved") is True,
             ))
         if not all(profile.approved for profile in profiles):
             raise RuntimeError("Every token-pool profile must explicitly set approved=true and be authorized for its target channel.")
