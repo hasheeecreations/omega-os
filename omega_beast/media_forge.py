@@ -83,9 +83,9 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
         filters.append(
             f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},"
-            "zoompan=z='min(zoom+0.00042,1.14)':"
-            "x='iw/2-(iw/zoom/2)+sin(on/7)*4':"
-            "y='ih/2-(ih/zoom/2)+cos(on/9)*3':d=1:"
+            f"zoompan=z='1+0.09*mod(on,{fps * 3})/{fps * 3}':"
+            f"x='iw/2-(iw/zoom/2)+sin(on/13)*5':"
+            f"y='ih/2-(ih/zoom/2)+cos(on/17)*4':d=1:"
             f"s={width}x{height}:fps={fps},"
             "eq=contrast=1.08:saturation=1.15:brightness=-0.01,"
             "format=yuv420p"
@@ -96,6 +96,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     filters.append(
         f"[base]drawbox=x=0:y=0:w='iw*min(t/{duration:.4f},1)':h=8:color=0x20D9E8@0.95:t=fill,"
         f"drawbox=x=0:y=ih-8:w='iw*min(t/{duration:.4f},1)':h=8:color=0xFFD21F@0.90:t=fill,"
+        "drawbox=x=0:y=0:w=iw:h=ih:color=white@0.10:t=fill:enable='lt(mod(t,3),0.07)',"
         f"ass='{ass_path.name}':fontsdir='{font_dir}'[outv]"
     )
     filter_complex = ";".join(filters)
@@ -209,7 +210,7 @@ class MediaForge:
             "[2:a]volume=0.11[music];"
             "[music][1:a]sidechaincompress=threshold=0.025:ratio=9:attack=18:release=300[ducked];"
             "[1:a][ducked]amix=inputs=2:duration=first:normalize=0[base];"
-            f"aevalsrc='0.012*sin(2*PI*700*t)*exp(-8*mod(t,3.5))':s=48000:d={duration:.3f},volume=0.35[sfx];"
+            f"aevalsrc='0.012*sin(2*PI*700*t)*exp(-8*mod(t,3.0))':s=48000:d={duration:.3f},volume=0.35[sfx];"
             "[base][sfx]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=10[a]"
         )
         run_command([
