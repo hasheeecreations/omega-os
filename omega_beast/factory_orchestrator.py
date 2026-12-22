@@ -13,7 +13,7 @@ from typing import Any
 from .config import Settings
 from .video_editor import VideoEditor
 from .omni_uploader import publish_parent_and_shorts
-from .peak_scheduler import schedule_for_job
+from .peak_scheduler import schedule_for_job, build_publish_schedule
 from .quota_rotator import profile_for_job
 from .script_architect import generate_documentary, save_documentary
 from .seo_engine import build_metadata
@@ -45,6 +45,19 @@ def create_plan(output_path: Path, count: int = 10) -> Path:
     plan = build_daily_topic_plan(
         settings.root, count=count, region=os.getenv("OMEGA_REGION", "US"), subreddits=subreddits
     )
+    planned_at = datetime.now(timezone.utc)
+    publish_timezone = os.getenv("OMEGA_PUBLISH_TIMEZONE", "America/New_York")
+    slots = build_publish_schedule(count=count, shorts_per_long=5, now=planned_at, zone_name=publish_timezone)
+    for item in plan["items"]:
+        index = int(item["job_index"])
+        item["parent_publish_at"] = next(
+            slot.publish_at for slot in slots if slot.kind == "long" and slot.parent_index == index
+        )
+        item["short_publish_times"] = [
+            slot.publish_at for slot in slots if slot.kind == "short" and slot.parent_index == index
+        ]
+        item["publish_timezone"] = publish_timezone
+    plan["planned_at"] = planned_at.isoformat()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
     LOG.info("Daily trend radar selected %d unique topics", len(plan["items"]))
@@ -246,12 +259,16 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     result_path = output_dir / "factory_result.json"
     if not skip_upload and settings.upload:
         profile = profile_for_job(job_index)
-        parent_time, short_times = schedule_for_job(
-            job_index=job_index,
-            count=10,
-            shorts_per_long=5,
-            zone_name=os.getenv("OMEGA_PUBLISH_TIMEZONE", "America/New_York"),
-        )
+        parent_time = str(trend.get("parent_publish_at") or "")
+        short_times = [str(value) for value in trend.get("short_publish_times", [])]
+        if not parent_time or len(short_times) != 5:
+            # Backward-compatible plan support; normal daily plans carry one shared timetable.
+            parent_time, short_times = schedule_for_job(
+                job_index=job_index,
+                count=10,
+                shorts_per_long=5,
+                zone_name=os.getenv("OMEGA_PUBLISH_TIMEZONE", "America/New_York"),
+            )
         try:
             published = publish_parent_and_shorts(
                 job_index=job_index,
