@@ -20,9 +20,12 @@ def _tokens(value: str) -> set[str]:
     return {t for t in re.findall(r"[a-z0-9]{3,}", value.lower()) if t not in {"the", "and", "for", "with", "from", "your", "this", "that"}}
 
 
-def _google_trends(region: str) -> list[dict[str, Any]]:
+def _google_trends(region: str, category: int | str | None = None) -> list[dict[str, Any]]:
     url = "https://trends.google.com/trending/rss"
-    response = SESSION.get(url, params={"geo": region}, timeout=15)
+    params = {"geo": region}
+    if category not in (None, "", 0, "0"):
+        params["category"] = str(category)
+    response = SESSION.get(url, params=params, timeout=15)
     response.raise_for_status()
     root = ET.fromstring(response.content)
     items: list[dict[str, Any]] = []
