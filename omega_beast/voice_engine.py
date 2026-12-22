@@ -79,7 +79,7 @@ def synthesize(segments, work_dir: Path, voice: str, rate: str) -> AudioResult:
             boundary_events = await _synthesize_one(segment.text, voice, rate, mp3_path)
             run_command([
                 "ffmpeg", "-y", "-i", str(mp3_path),
-                "-af", "highpass=f=75,acompressor=threshold=-18dB:ratio=2.5:attack=8:release=100,areverse,silenceremove=start_periods=1:start_duration=0.08:start_threshold=-50dB,areverse",
+                "-af", "highpass=f=75,acompressor=threshold=-18dB:ratio=2.5:attack=8:release=100",
                 "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(wav_path),
             ])
             duration = media_duration(wav_path)
