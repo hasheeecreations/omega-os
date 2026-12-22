@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import json
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -114,7 +113,7 @@ def _chapter_prompt(topic: str, niche: str, title: str, chapter_index: int,
     phase = "cold open + pattern-interrupt intro" if chapter_index == 1 else (
         "high-retention climax and evidence-led conclusion" if chapter_index == chapter_count else "deep-dive investigation"
     )
-    rules = "\\n".join(f"- {item}" for item in (content_rules or []))
+    rules = "\n".join(f"- {item}" for item in (content_rules or []))
     patterns = json.dumps(winning_patterns or {}, ensure_ascii=False)[:2500]
     return f"""You are writing chapter {chapter_index} of {chapter_count} for a 18-22 minute YouTube documentary.
 Topic: {topic}
@@ -247,6 +246,13 @@ def generate_documentary(topic: str, niche: str, research_headlines: list[dict[s
         for item in research_headlines if item.get("title")
     ]
     research_context = "\n".join(f"- {line[:1000]}" for line in headline_lines[:8])
+    try:
+        content_rules = json.loads(os.getenv("OMEGA_NICHE_RULES", "[]"))
+    except json.JSONDecodeError:
+        content_rules = []
+    if not isinstance(content_rules, list):
+        content_rules = []
+    winning_patterns = winning_patterns or {}
     outline_prompt = f"""Create a logical {chapter_count}-chapter documentary outline for the topic: {topic}
 Niche: {niche}
 Use a 35-45 second cold open and pattern-interrupt in chapter one, 10-12 deep-dive chapter topics, and a climax/conclusion at the end.
