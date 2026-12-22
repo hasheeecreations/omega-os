@@ -85,10 +85,10 @@ def _news_signals(topic: str, limit: int = 5) -> list[dict[str, str]]:
     return results
 
 
-def gather_candidates(region: str, subreddits: tuple[str, ...]) -> list[dict[str, Any]]:
+def gather_candidates(region: str, subreddits: tuple[str, ...], google_category: int | str | None = None) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
     try:
-        for item in _google_trends(region):
+        for item in _google_trends(region, google_category):
             candidates.append({
                 "topic": str(item.get("title", "")),
                 "source": "Google Trends RSS",
@@ -124,9 +124,23 @@ def gather_candidates(region: str, subreddits: tuple[str, ...]) -> list[dict[str
 
 def build_daily_topic_plan(root, count: int = 10, region: str = "US",
                            subreddits: tuple[str, ...] = ("technology", "business", "worldnews", "science"),
-                           niche: str = "") -> dict[str, Any]:
+                           niche: str = "", trend_seeds: tuple[str, ...] = (),
+                           youtube_seeds: tuple[str, ...] = (),
+                           google_category: int | str | None = None) -> dict[str, Any]:
     bank = MemoryBank(default_memory_path(root))
-    raw = gather_candidates(region, subreddits)
+    raw = gather_candidates(region, subreddits, google_category)
+    # Add fresh news headlines for the niche's configured search seeds as additional trend candidates.
+    for seed in list(dict.fromkeys([*trend_seeds, *youtube_seeds]))[:10]:
+        for headline in _news_signals(str(seed), limit=3):
+            raw.append({
+                "topic": headline["title"],
+                "source": "Google News RSS niche seed",
+                "source_url": headline["url"],
+                "snippet": headline.get("snippet", ""),
+                "published_at": headline.get("published_at", ""),
+                "score": 5.0,
+                "seed": str(seed),
+            })
     stop_words = {"the", "and", "for", "with", "from", "how", "why", "what", "this", "that", "into"}
     niche_tokens = {token for token in re.findall(r"[a-z0-9]{3,}", niche.lower()) if token not in stop_words}
     niche_aliases = {
@@ -153,5 +167,6 @@ def build_daily_topic_plan(root, count: int = 10, region: str = "US",
         )
     for index, item in enumerate(unique, start=1):
         item["job_index"] = index
-        item["research_headlines"] = _news_signals(str(item["topic"]), limit=5)
+        existing = item.get("research_headlines", [])
+        item["research_headlines"] = (existing + _news_signals(str(item["topic"]), limit=5))[:8]
     return {"version": 1, "created_at": time.time(), "items": unique}
