@@ -71,7 +71,7 @@ def _news_signals(topic: str, limit: int = 5) -> list[dict[str, str]]:
             title = item.findtext("title", "").strip()
             link = item.findtext("link", "").strip()
             raw_snippet = item.findtext("description", "").strip()
-            snippet = re.sub(r"\\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw_snippet))).strip()
+            snippet = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw_snippet))).strip()
             published = item.findtext("pubDate", "").strip()
             if title and link:
                 results.append({
