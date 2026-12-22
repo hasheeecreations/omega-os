@@ -36,18 +36,30 @@ async def _synthesize_one(text: str, voice: str, rate: str, mp3_path: Path) -> l
     except ImportError as exc:
         raise RuntimeError("edge-tts is required. Install requirements.txt first.") from exc
 
-    communicator = edge_tts.Communicate(text=text, voice=voice, rate=rate, boundary="WordBoundary")
-    boundaries: list[dict] = []
-    with mp3_path.open("wb") as output:
-        async for message in communicator.stream():
-            kind = message.get("type")
-            if kind == "audio":
-                output.write(message.get("data", b""))
-            elif kind == "WordBoundary":
-                boundaries.append(message)
-    if not mp3_path.exists() or mp3_path.stat().st_size < 1000:
-        raise RuntimeError(f"Edge TTS returned no audio for segment: {text[:70]}")
-    return boundaries
+    last_error: Exception | None = None
+    for attempt in range(3):
+        boundaries: list[dict] = []
+        mp3_path.unlink(missing_ok=True)
+        try:
+            communicator = edge_tts.Communicate(text=text, voice=voice, rate=rate, boundary="WordBoundary")
+            with mp3_path.open("wb") as output:
+                async for message in communicator.stream():
+                    kind = message.get("type")
+                    if kind == "audio":
+                        output.write(message.get("data", b""))
+                    elif kind == "WordBoundary":
+                        boundaries.append(message)
+            if not mp3_path.exists() or mp3_path.stat().st_size < 1000:
+                raise RuntimeError("Edge TTS returned no audio data")
+            return boundaries
+        except Exception as exc:
+            last_error = exc
+            mp3_path.unlink(missing_ok=True)
+            if attempt == 2:
+                break
+            LOG.warning("Edge TTS transient error (%s); retry %d/2", type(exc).__name__, attempt + 1)
+            await asyncio.sleep(2 ** (attempt + 1))
+    raise RuntimeError(f"Edge TTS failed after three attempts for segment: {text[:70]}") from last_error
 
 
 def _approximate_boundaries(text: str, duration: float) -> list[tuple[float, float, str]]:
