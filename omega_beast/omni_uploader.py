@@ -64,10 +64,14 @@ def _safe_tags(values: list[Any], max_chars: int = 500) -> list[str]:
 
 def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at: str) -> str:
     from googleapiclient.http import MediaFileUpload
+    description = str(metadata["description"])
+    hashtags = [str(tag) for tag in metadata.get("hashtags", []) if str(tag).startswith("#")]
+    if hashtags:
+        description = (description + "\\n\\n" + " ".join(hashtags))[:5000]
     body = {
         "snippet": {
             "title": str(metadata["title"])[:100],
-            "description": str(metadata["description"])[:5000],
+            "description": description[:5000],
             "tags": _safe_tags(metadata.get("tags", [])),
             "categoryId": os.getenv("YT_CATEGORY_ID", "27"),
         },
