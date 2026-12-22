@@ -91,7 +91,7 @@ class MemoryBank:
                 topic = str(record.get("topic", "")).strip()
                 if not topic or self.is_duplicate(topic, threshold=0.82):
                     continue
-                if record.get("status") not in {"published", "published_and_scheduled", "partial", "rendered"}:
+                if record.get("status") not in {"published", "published_and_scheduled", "partial", "rendered", "rendered_and_audited"}:
                     continue
                 entry = {
                     "topic": topic,
