@@ -16,7 +16,7 @@ from omega_beast.script_architect import split_micro_chapters, extract_short_mom
 from omega_beast.thumbnail_engine import build_thumbnail
 from omega_beast.visual_engine import create_fallback_image
 from omega_beast.media_forge import _render_chapter_worker, _write_long_ass
-from omega_beast.utils import run_command
+from omega_beast.utils import run_command, media_duration
 
 
 def _make_chapters(count=10):
@@ -184,7 +184,8 @@ class FFmpegSmokeTests(unittest.TestCase):
                 "preset": "ultrafast",
             })
             self.assertEqual(Path(result), output)
-            self.assertGreater(output.stat().st_size, 10_000)
+            self.assertGreater(output.stat().st_size, 2_000)
+            self.assertGreaterEqual(media_duration(output), 0.75)
 
 
 class VideoBrollSmokeTests(unittest.TestCase):
@@ -222,7 +223,8 @@ class VideoBrollSmokeTests(unittest.TestCase):
                 "preset": "ultrafast",
             })
             self.assertEqual(Path(rendered), output)
-            self.assertGreater(output.stat().st_size, 10_000)
+            self.assertGreater(output.stat().st_size, 2_000)
+            self.assertGreaterEqual(media_duration(output), 1.4)
 
 
 class ThumbnailTests(unittest.TestCase):
