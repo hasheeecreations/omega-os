@@ -11,7 +11,7 @@ from typing import Any
 
 from PIL import Image
 
-from .editor import AudioMaster
+from .audio_engine import AudioEngine
 from .utils import media_duration, run_command
 from .visual_engine import FreeMediaFetcher, create_fallback_image
 from .voice_engine import WordTiming
@@ -86,6 +86,11 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     timeline_offset = float(spec.get("timeline_offset", 0.0))
     full_duration = max(0.1, float(spec.get("full_duration", duration)))
     progress_expr = f"min((t+{timeline_offset:.5f})/{full_duration:.5f},1)"
+    grade = spec.get("color_grade", {})
+    contrast = float(grade.get("contrast", 1.08))
+    saturation = float(grade.get("saturation", 1.12))
+    brightness = float(grade.get("brightness", -0.01))
+    gamma = float(grade.get("gamma", 1.0))
     args: list[str] = ["ffmpeg", "-y"]
     for media_path in media_paths:
         suffix = media_path.suffix.lower()
@@ -105,7 +110,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
             f"x='iw/2-(iw/zoom/2)+sin(on/13)*5':"
             f"y='ih/2-(ih/zoom/2)+cos(on/17)*4':d=1:"
             f"s={width}x{height}:fps={fps},"
-            "eq=contrast=1.08:saturation=1.15:brightness=-0.01,"
+            f"eq=contrast={contrast:.3f}:saturation={saturation:.3f}:brightness={brightness:.3f}:gamma={gamma:.3f},"
             "format=yuv420p"
             f"[{label}]"
         )
@@ -141,6 +146,9 @@ class MediaForge:
                  fps: int = 30, max_workers: int | None = None):
         self.root = root
         self.work_dir = work_dir
+        self.work_dir.mkdir(parents=True, exist_ok=True)
+        self.checkpoint_dir = self.work_dir / "checkpoints"
+        self.checkpoint_dir.mkdir(parents=True, exist_ok=True)
         self.width = width
         self.height = height
         self.fps = fps
@@ -174,6 +182,13 @@ class MediaForge:
             if not fallback.exists():
                 create_fallback_image(fallback, query, self.width, self.height, index * 7 + len(assets))
             assets.append(fallback)
+            credits.append({
+                "provider": "OMEGA generated visual",
+                "title": query,
+                "creator": "OMEGA-OS",
+                "license": "original generated visual",
+                "source_url": "",
+            })
         return assets[:2], credits
 
     def render_chunks(self, micro_chapters, words: list[WordTiming], segment_durations: list[float],
@@ -213,36 +228,59 @@ class MediaForge:
                 "height": self.height,
                 "fps": self.fps,
                 "preset": os.getenv("OMEGA_FFMPEG_PRESET", "veryfast"),
+                "color_grade": json.loads(os.getenv("OMEGA_COLOR_GRADE", "{}") or "{}"),
             })
             offset += duration
         if abs(offset - total_duration) > max(2.0, total_duration * 0.02):
             LOG.warning("Chapter voice durations sum to %.2fs; master voice is %.2fs", offset, total_duration)
 
         outputs: list[str] = [""] * len(jobs)
+        pending: dict[int, dict[str, Any]] = {}
+        for index, job in enumerate(jobs):
+            chapter_output = Path(job["output"])
+            checkpoint = self.checkpoint_dir / f"chapter_{index:03d}.json"
+            if chapter_output.exists():
+                try:
+                    existing_duration = media_duration(chapter_output)
+                    if abs(existing_duration - float(job["duration"])) <= max(0.5, float(job["duration"]) * 0.02):
+                        outputs[index] = str(chapter_output)
+                        if not checkpoint.exists():
+                            checkpoint.write_text(json.dumps({
+                                "chapter_index": index, "path": str(chapter_output),
+                                "duration": existing_duration, "size_bytes": chapter_output.stat().st_size,
+                            }, indent=2), encoding="utf-8")
+                        continue
+                except Exception:
+                    pass
+            pending[index] = job
+
         with ProcessPoolExecutor(max_workers=self.max_workers) as executor:
-            future_map = {executor.submit(_render_chapter_worker, job): index for index, job in enumerate(jobs)}
-            completed = 0
+            future_map = {executor.submit(_render_chapter_worker, job): index for index, job in pending.items()}
+            completed = len(jobs) - len(pending)
             for future in as_completed(future_map):
                 index = future_map[future]
                 try:
                     outputs[index] = future.result()
                 except Exception as exc:
-                    LOG.warning(
-                        "Micro-chapter %d media render failed (%s); retrying with original fallback visuals",
-                        index + 1, type(exc).__name__,
-                    )
+                    LOG.warning("Micro-chapter %d media render failed (%s); retrying with generated fallback visuals",
+                                index + 1, type(exc).__name__)
                     fallback_assets = []
                     for fallback_index in range(2):
                         fallback = self.work_dir / "fallbacks" / f"retry_{index:03d}_{fallback_index}.jpg"
-                        create_fallback_image(
-                            fallback, micro_chapters[index].visual_query,
-                            self.width, self.height, index * 13 + fallback_index + 900,
-                        )
+                        create_fallback_image(fallback, micro_chapters[index].visual_query,
+                                              self.width, self.height, index * 13 + fallback_index + 900)
                         fallback_assets.append(str(fallback))
                     fallback_job = dict(jobs[index])
                     fallback_job["media_paths"] = fallback_assets
                     outputs[index] = _render_chapter_worker(fallback_job)
                 completed += 1
+                checkpoint = self.checkpoint_dir / f"chapter_{index:03d}.json"
+                checkpoint.write_text(json.dumps({
+                    "chapter_index": index,
+                    "path": outputs[index],
+                    "duration": media_duration(Path(outputs[index])),
+                    "size_bytes": Path(outputs[index]).stat().st_size,
+                }, indent=2), encoding="utf-8")
                 LOG.info("Micro-chapter renders complete: %d/%d", completed, len(jobs))
         if any(not item for item in outputs):
             raise RuntimeError("One or more micro-chapter renders failed")
@@ -257,21 +295,13 @@ class MediaForge:
         return joined, attributions
 
     def mux_master_audio(self, video: Path, voice: Path, duration: float, output: Path) -> Path:
-        music = AudioMaster.build(self.root, self.work_dir, duration)
-        filter_complex = (
-            "[2:a]volume=0.11[music];"
-            "[music][1:a]sidechaincompress=threshold=0.025:ratio=9:attack=18:release=300[ducked];"
-            "[1:a][ducked]amix=inputs=2:duration=first:normalize=0[base];"
-            f"aevalsrc='0.012*sin(2*PI*700*t)*exp(-8*mod(t,3.0))':s=48000:d={duration:.3f},volume=0.35[sfx];"
-            "[base][sfx]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.2:LRA=10[a]"
-        )
-        run_command([
-            "ffmpeg", "-y", "-i", str(video), "-i", str(voice), "-stream_loop", "-1", "-i", str(music),
-            "-filter_complex", filter_complex,
-            "-map", "0:v:0", "-map", "[a]", "-c:v", "copy",
-            "-c:a", "aac", "-b:a", "192k", "-t", f"{duration:.3f}",
-            "-movflags", "+faststart", str(output),
-        ], cwd=self.work_dir, timeout=max(900, int(duration * 10)))
+        mood = os.getenv("OMEGA_MUSIC_MOOD", "ambient")
+        try:
+            music_profile = json.loads(os.getenv("OMEGA_MUSIC_PROFILE", "{}") or "{}")
+        except json.JSONDecodeError:
+            music_profile = {}
+        music = AudioEngine.build(self.root, self.work_dir, duration, mood, music_profile)
+        AudioEngine.mix(video, voice, music, duration, output)
         if output.stat().st_size < 500_000:
             raise RuntimeError("Final documentary file is unexpectedly small")
         return output
@@ -300,6 +330,7 @@ class MediaForge:
             "height": self.height,
             "fps": self.fps,
             "preset": os.getenv("OMEGA_FFMPEG_PRESET", "veryfast"),
+            "color_grade": json.loads(os.getenv("OMEGA_COLOR_GRADE", "{}") or "{}"),
         }
         try:
             _render_chapter_worker(spec)
