@@ -36,6 +36,14 @@ def _service(profile: CredentialProfile):
     return build("youtube", "v3", credentials=credentials, cache_discovery=False)
 
 
+def _execute(request):
+    try:
+        return request.execute()
+    except Exception as exc:
+        raise_if_quota_exceeded(exc)
+        raise
+
+
 def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at: str) -> str:
     from googleapiclient.http import MediaFileUpload
     body = {
@@ -63,7 +71,11 @@ def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at
     )
     response = None
     while response is None:
-        status, response = request.next_chunk()
+        try:
+            status, response = request.next_chunk()
+        except Exception as exc:
+            raise_if_quota_exceeded(exc)
+            raise
         if status:
             LOG.info("Upload progress for %s: %.1f%%", metadata["title"], status.progress() * 100)
     video_id = response.get("id")
@@ -79,7 +91,8 @@ def _create_playlist(youtube, title: str, description: str) -> tuple[str, str]:
             "snippet": {"title": title[:150], "description": description[:5000]},
             "status": {"privacyStatus": "public"},
         },
-    ).execute()
+    )
+    response = _execute(request)
     playlist_id = response.get("id")
     if not playlist_id:
         raise RuntimeError("YouTube did not return a playlist ID")
@@ -87,14 +100,14 @@ def _create_playlist(youtube, title: str, description: str) -> tuple[str, str]:
 
 
 def _playlist_add(youtube, playlist_id: str, video_id: str) -> None:
-    youtube.playlistItems().insert(
+    _execute(youtube.playlistItems().insert(
         part="snippet",
         body={"snippet": {"playlistId": playlist_id, "resourceId": {"kind": "youtube#video", "videoId": video_id}}},
-    ).execute()
+    ))
 
 
 def _post_parent_comment(youtube, video_id: str, text: str) -> None:
-    youtube.commentThreads().insert(
+    _execute(youtube.commentThreads().insert(
         part="snippet",
         body={
             "snippet": {
@@ -102,7 +115,7 @@ def _post_parent_comment(youtube, video_id: str, text: str) -> None:
                 "topLevelComment": {"snippet": {"textOriginal": text[:9000]}},
             }
         },
-    ).execute()
+    ))
 
 
 def _set_thumbnail(youtube, video_id: str, thumbnail_path: Path) -> None:
@@ -110,10 +123,10 @@ def _set_thumbnail(youtube, video_id: str, thumbnail_path: Path) -> None:
     # Custom thumbnail support can become available only after YouTube processing finishes.
     for attempt in range(8):
         try:
-            youtube.thumbnails().set(
+            _execute(youtube.thumbnails().set(
                 videoId=video_id,
                 media_body=MediaFileUpload(str(thumbnail_path), mimetype="image/jpeg"),
-            ).execute()
+            ))
             return
         except Exception as exc:
             raise_if_quota_exceeded(exc)
