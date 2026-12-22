@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import json
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -81,8 +83,7 @@ def _hook_candidates(topic: str, outline: list[str], source_headlines: list[str]
 Topic: {topic}
 Chapter plan: {json.dumps(outline)}
 Available public-source headlines (may be incomplete; do not invent facts): {context}
-Each hook must be speakable in 8-12 seconds, specific to the topic, high-curiosity without deceptive claims,
-and open a question that the video genuinely answers. Return JSON:
+Each hook must be a 60-80 word cold open speakable in roughly 35-45 seconds, specific to the topic, high-curiosity without deceptive claims, and open a question that the documentary genuinely answers. Use 2-3 spoken sentences. Return JSON:
 {{"hooks":["hook one","hook two","hook three"],"best_reason":"brief reason"}}
 No numbers or facts unless directly present in the supplied headlines."""
     data, provider = _json_call(prompt, "hook optimization")
@@ -96,9 +97,9 @@ No numbers or facts unless directly present in the supplied headlines."""
         lower = text.lower()
         curiosity = sum(2.0 for token in ("why", "how", "what", "until", "but", "hidden", "because", "turns out") if token in lower)
         specificity = min(2.0, len(set(w.lower() for w in words)) / 20.0)
-        concision = 2.0 if 18 <= len(words) <= 34 else max(0.0, 2.0 - abs(len(words) - 26) / 12)
+        concision = 2.0 if 60 <= len(words) <= 85 else max(0.0, 2.0 - abs(len(words) - 72) / 20)
         sentence_count = text.count(".") + text.count("?") + text.count("!")
-        structure = 1.5 if sentence_count == 2 else max(0.0, 1.5 - abs(sentence_count - 2) * 0.5)
+        structure = 1.5 if 2 <= sentence_count <= 3 else max(0.0, 1.5 - abs(sentence_count - 2) * 0.5)
         unsupported = 2.0 if re.search(r"\b\d+(?:\.\d+)?%|\b\d{4,}\b", text) else 0.0
         return curiosity + specificity + concision + structure - unsupported
 
@@ -107,10 +108,14 @@ No numbers or facts unless directly present in the supplied headlines."""
 
 
 def _chapter_prompt(topic: str, niche: str, title: str, chapter_index: int,
-                    chapter_count: int, previous_summary: str, research_context: str) -> str:
+                    chapter_count: int, previous_summary: str, research_context: str,
+                    content_rules: list[str] | None = None,
+                    winning_patterns: dict[str, Any] | None = None) -> str:
     phase = "cold open + pattern-interrupt intro" if chapter_index == 1 else (
         "high-retention climax and evidence-led conclusion" if chapter_index == chapter_count else "deep-dive investigation"
     )
+    rules = "\\n".join(f"- {item}" for item in (content_rules or []))
+    patterns = json.dumps(winning_patterns or {}, ensure_ascii=False)[:2500]
     return f"""You are writing chapter {chapter_index} of {chapter_count} for a 18-22 minute YouTube documentary.
 Topic: {topic}
 Niche: {niche}
@@ -119,9 +124,13 @@ Chapter role: {phase}
 Previous-chapter continuity summary: {previous_summary or "Opening chapter."}
 Source notes from public feeds (headlines are leads, not verified evidence):
 {research_context or "No external headline notes available."}
+Niche-specific editorial constraints:
+{rules or "Use neutral, factual, non-sensational framing."}
+Channel-level winning title/retention patterns (guidance, not factual evidence):
+{patterns}
 
 Write 340-370 words of original spoken narration in natural, vivid English.
-For chapter 1, start with a two-sentence cold open that creates a precise curiosity gap; then use a pattern interrupt and clearly state what the viewer will understand.
+For chapter 1, open with a 60-80 word, 35-45 second high-stakes cold open before the pattern-interrupt intro; then clearly state what the viewer will understand.
 For every chapter, include a concrete example or explanatory analogy, distinguish established facts from uncertainty, and end with an unresolved question or forward reference.
 At roughly 3, 6, 9, 12, 15 and 18 minutes, place a natural open loop that is paid off later; do not use repetitive fake cliffhangers.
 For the final chapter, deliver the climax and resolve the main promise.
@@ -214,7 +223,7 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
             short_title = f"Chapter {chapter_number} Key Moment"
         selected.append(ShortMoment(
             title=(f"{short_title} — {len(selected) + 1}")[:75],
-            text=cleaned + " The complete documentary is linked below.",
+            text=cleaned + " But this is only one part of the story. Watch the full documentary at the link below to see how the evidence connects.",
             hashtags=["#Shorts", "#Explained", "#Documentary"],
             source_chapter=chapter_number,
             tension_score=round(score, 2),
@@ -228,7 +237,8 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
 
 
 def generate_documentary(topic: str, niche: str, research_headlines: list[dict[str, str]] | None = None,
-                         chapter_count: int = 10, minimum_words: int = 3400) -> DocumentaryScript:
+                         chapter_count: int = 10, minimum_words: int = 3400,
+                         winning_patterns: dict[str, Any] | None = None) -> DocumentaryScript:
     if not 10 <= chapter_count <= 12:
         raise ValueError("A documentary must contain 10-12 chapters")
     research_headlines = research_headlines or []
@@ -239,8 +249,10 @@ def generate_documentary(topic: str, niche: str, research_headlines: list[dict[s
     research_context = "\n".join(f"- {line[:1000]}" for line in headline_lines[:8])
     outline_prompt = f"""Create a logical {chapter_count}-chapter documentary outline for the topic: {topic}
 Niche: {niche}
-Use a cold open and pattern-interrupt in chapter one, 10-12 deep-dive chapter topics, and a climax/conclusion at the end.
+Use a 35-45 second cold open and pattern-interrupt in chapter one, 10-12 deep-dive chapter topics, and a climax/conclusion at the end.
 The outline must be evidence-minded, non-repetitive, and suitable for an 18-22 minute narration.
+Editorial constraints: {json.dumps(content_rules, ensure_ascii=False)}
+Winning channel patterns (style guidance only): {json.dumps(winning_patterns, ensure_ascii=False)[:2000]}
 Return JSON only: {{"title":"accurate compelling title under 90 chars","chapters":["exactly {chapter_count} distinct chapter titles"],"description":"two-sentence summary","tags":["up to 15 topic tags"]}}
 Do not invent breaking-news facts or use fake statistics."""
     outline, provider = _json_call(outline_prompt, "documentary outline")
@@ -254,7 +266,8 @@ Do not invent breaking-news facts or use fake statistics."""
     previous_summary = ""
     providers = [provider, hook_provider]
     for index, chapter_title in enumerate(chapter_titles, start=1):
-        prompt = _chapter_prompt(topic, niche, chapter_title, index, len(chapter_titles), previous_summary, research_context)
+        prompt = _chapter_prompt(topic, niche, chapter_title, index, len(chapter_titles),
+                                 previous_summary, research_context, content_rules, winning_patterns)
         data, chapter_provider = _json_call(prompt, f"chapter {index}")
         narration = re.sub(r"\s+", " ", str(data.get("narration", ""))).strip()
         if _word_count(narration) < 340:
