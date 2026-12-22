@@ -75,21 +75,25 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     work_dir = Path(spec["work_dir"])
     width, height, fps = int(spec["width"]), int(spec["height"]), int(spec["fps"])
     duration = float(spec["duration"])
-    image_paths = [Path(value) for value in spec["images"]]
-    if not image_paths:
-        raise RuntimeError("A micro-chapter must have at least one image")
+    media_paths = [Path(value) for value in spec.get("media_paths", spec.get("images", []))]
+    if not media_paths:
+        raise RuntimeError("A micro-chapter must have at least one video or image asset")
     ass_path = Path(spec["ass_path"])
     frames = max(1, int(round(duration * fps)))
-    part_duration = duration / len(image_paths)
+    part_duration = duration / len(media_paths)
     timeline_offset = float(spec.get("timeline_offset", 0.0))
     full_duration = max(0.1, float(spec.get("full_duration", duration)))
     progress_expr = f"min((t+{timeline_offset:.5f})/{full_duration:.5f},1)"
     args: list[str] = ["ffmpeg", "-y"]
-    for image_path in image_paths:
-        args += ["-loop", "1", "-framerate", str(fps), "-t", f"{part_duration:.5f}", "-i", str(image_path)]
+    for media_path in media_paths:
+        suffix = media_path.suffix.lower()
+        if suffix in {".mp4", ".webm", ".ogv", ".mov", ".m4v"}:
+            args += ["-stream_loop", "-1", "-t", f"{part_duration:.5f}", "-i", str(media_path)]
+        else:
+            args += ["-loop", "1", "-framerate", str(fps), "-t", f"{part_duration:.5f}", "-i", str(media_path)]
     filters = []
     labels = []
-    for index in range(len(image_paths)):
+    for index in range(len(media_paths)):
         label = f"v{index}"
         labels.append(f"[{label}]")
         filters.append(
@@ -103,7 +107,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
             "format=yuv420p"
             f"[{label}]"
         )
-    filters.append("".join(labels) + f"concat=n={len(image_paths)}:v=1:a=0[base]")
+    filters.append("".join(labels) + f"concat=n={len(media_paths)}:v=1:a=0[base]")
     font_dir = spec["font_dir"].replace("'", "")
     filters.append(
         f"[base]drawbox=x=0:y=0:w='iw*{progress_expr}':h=8:color=0x20D9E8@0.95:t=fill,"
@@ -142,22 +146,23 @@ class MediaForge:
         self.media = FreeMediaFetcher(work_dir / "media")
         self.font_dir = str(root / "assets" / "fonts") if (root / "assets" / "fonts").exists() else "/usr/share/fonts/truetype/dejavu"
 
-    def _chapter_images(self, query: str, index: int) -> tuple[list[Path], list[dict[str, Any]]]:
-        queries = [query, f"{query} detail archival photography"]
-        images: list[Path] = []
+    def _chapter_assets(self, query: str, index: int) -> tuple[list[Path], list[dict[str, Any]]]:
+        queries = [query, f"{query} archival footage photography"]
+        assets: list[Path] = []
         credits: list[dict[str, Any]] = []
+        allowed = {".jpg", ".jpeg", ".png", ".webp", ".mp4", ".webm", ".ogv", ".mov", ".m4v"}
         for offset, search_query in enumerate(queries):
             path, attribution = self.media.fetch(search_query, index * 2 + offset)
-            if path and path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
-                images.append(path)
+            if path and path.suffix.lower() in allowed:
+                assets.append(path)
                 if attribution:
                     credits.append(attribution)
-        while len(images) < 2:
-            fallback = self.work_dir / "fallbacks" / f"micro_{index:03d}_{len(images)}.jpg"
+        while len(assets) < 2:
+            fallback = self.work_dir / "fallbacks" / f"micro_{index:03d}_{len(assets)}.jpg"
             if not fallback.exists():
-                create_fallback_image(fallback, query, self.width, self.height, index * 7 + len(images))
-            images.append(fallback)
-        return images[:2], credits
+                create_fallback_image(fallback, query, self.width, self.height, index * 7 + len(assets))
+            assets.append(fallback)
+        return assets[:2], credits
 
     def render_chunks(self, micro_chapters, words: list[WordTiming], segment_durations: list[float],
                       total_duration: float) -> tuple[Path, list[dict[str, Any]]]:
@@ -175,7 +180,7 @@ class MediaForge:
                     payload["start"] = max(0.0, word.start - offset)
                     payload["end"] = max(payload["start"] + 0.02, word.end - offset)
                     segment_words.append(payload)
-            images, credits = self._chapter_images(chapter.visual_query, index)
+            assets, credits = self._chapter_assets(chapter.visual_query, index)
             attributions.extend(credits)
             ass_path = self.work_dir / f"chapter_{index:03d}.ass"
             _write_long_ass(
@@ -187,7 +192,7 @@ class MediaForge:
                 "output": str(output),
                 "work_dir": str(self.work_dir),
                 "ass_path": str(ass_path),
-                "images": [str(path) for path in images],
+                "media_paths": [str(path) for path in assets],
                 "font_dir": self.font_dir,
                 "duration": duration,
                 "timeline_offset": offset,
@@ -254,12 +259,12 @@ class MediaForge:
         from .caption_engine import write_ass
         caption = self.work_dir / f"{output.stem}.ass"
         write_ass(words, caption, self.width, self.height)
-        images, credits = self._chapter_images(visual_query, abs(hash(title)) % 100000)
+        assets, credits = self._chapter_assets(visual_query, abs(hash(title)) % 100000)
         spec = {
             "output": str(output),
             "work_dir": str(self.work_dir),
             "ass_path": str(caption),
-            "images": [str(path) for path in images],
+            "media_paths": [str(path) for path in assets],
             "font_dir": self.font_dir,
             "duration": duration,
             "width": self.width,
