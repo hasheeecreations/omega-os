@@ -9,7 +9,7 @@ The workflow is designed for a **public GitHub repository using standard GitHub-
 1. Trend Radar reads Google Trends RSS, public Reddit JSON feeds and a best-effort public YouTube Trending page scrape.
 2. history/published_topics.json rejects exact and near-duplicate topics. The plan fails closed if it cannot find ten sufficiently distinct topics; it does not invent trend signals or silently repeat old topics.
 3. Ten GitHub Actions matrix workers run in parallel. Each worker uses local Ollama first, then optional free Groq/Gemini fallbacks.
-4. script_architect.py produces ten deep-dive chapters of at least 300 words each, optimizes three opening-hook variants, validates a 3,000+ word script and extracts five non-overlapping moments from that exact narration.
+4. script_architect.py produces ten deep-dive chapters of at least 300 words each, optimizes three opening-hook variants, validates a 3,400+ word script and extracts five non-overlapping moments from that exact narration.
 5. edge-tts creates neural narration and requests native WordBoundary metadata. The timestamp manifest records whether native boundaries were available.
 6. media_forge.py divides narration into micro-chapters, downloads permissively licensed public media where available, creates original fallback graphics otherwise, and renders micro-chapters in a bounded ProcessPoolExecutor.
 7. Matching H.264 micro-chapter files are joined with FFmpeg's concat demuxer and -c:v copy; voice/music are muxed without re-encoding the joined video stream.
@@ -115,7 +115,7 @@ The YouTube Data API can create a top-level comment but cannot pin it. The workf
 
 ## Rendering and performance boundaries
 
-- Each documentary is validated against a 3,000-word minimum and an 18–22 minute actual TTS duration. If the LLM under-delivers, the job fails rather than publishing padded filler.
+- Each documentary is validated against a 3,400-word default minimum and an 18–22 minute actual TTS duration. If the LLM under-delivers, the job fails rather than publishing padded filler.
 - The renderer uses bounded parallel chapter jobs (default four workers) on a standard ubuntu-latest runner. H.264 chapter clips use matching encoding parameters and are joined with -c:v copy.
 - The process avoids holding an entire long-form composite in Python memory. It still performs substantial CPU, image-download, Edge TTS and FFmpeg work.
 - A guaranteed 20-minute 1080p render in under three minutes is not realistic to promise on a four-CPU hosted runner. Benchmark your own topics and adjust OMEGA_RENDER_WORKERS, OMEGA_FFMPEG_PRESET and the workflow timeout.
@@ -133,7 +133,7 @@ Common optional settings:
 - OMEGA_SHORT_VOICE_RATE — default +10%.
 - OMEGA_RENDER_WORKERS — default 4, clamped by the editor to four workers.
 - OMEGA_FFMPEG_PRESET — default veryfast.
-- OMEGA_MIN_LONG_WORDS — default 3000.
+- OMEGA_MIN_LONG_WORDS — default 3400.
 
 ## Local commands
 
