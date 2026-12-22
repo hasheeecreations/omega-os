@@ -134,13 +134,8 @@ def make_subs(words):
 
 def pick_bgm():
     songs_dir = ROOT / "resource" / "songs"
-    if songs_dir.exists():
-        tracks = list(songs_dir.glob("*.mp3"))
-        if tracks:
-            chosen = random.choice(tracks)
-            print("Selected Studio BGM:", chosen.name)
-            return chosen
-    return None
+    tracks = list(songs_dir.glob("*.mp3")) if songs_dir.exists() else []
+    return random.choice(tracks) if tracks else None
 
 def upload_yt(mp4, title):
     tu = url_join(["oauth2", "googleapis", "com"], "/token")
@@ -174,23 +169,12 @@ def run():
     bgm = pick_bgm()
     fonts_dir = str((ROOT / "resource" / "fonts").resolve())
     prog = f"drawbox=x=0:y=1898:w='iw*(t/{max(tot,1):.2f})':h=22:color=0xFFD700@0.95:t=fill"
+    cmd = ["ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav)]
     if bgm:
-        subprocess.run([
-            "ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav), "-stream_loop", "-1", "-i", str(bgm),
-            "-filter_complex",
-            f"[0:v]ass={subs.name}:fontsdir={fonts_dir},{prog}[v];[2:a]volume=0.14[bg];[1:a][bg]amix=inputs=2:duration=first:normalize=0[a]",
-            "-map", "[v]", "-map", "[a]",
-"-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-"-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)
-], cwd=str(WORK), check=True)
-else:
-subprocess.run([
-"ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav),
-"-filter_complex", f"[0:v]ass={subs.name},{prog}[v]",
-"-map", "[v]", "-map", "1:a",
-"-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-"-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)
-], cwd=str(WORK), check=True)
-link = upload_yt(OUTPUT, title)
-print("PUBLISHED TO YOUTUBE:", link)
+        cmd += ["-stream_loop", "-1", "-i", str(bgm), "-filter_complex", f"[0:v]ass={subs.name}:fontsdir={fonts_dir},{prog}[v];[2:a]volume=0.14[bg];[1:a][bg]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[v]", "-map", "[a]"]
+    else:
+        cmd += ["-filter_complex", f"[0:v]ass={subs.name},{prog}[v]", "-map", "[v]", "-map", "1:a"]
+cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)]
+subprocess.run(cmd, cwd=str(WORK), check=True)
+print("PUBLISHED TO YOUTUBE:", upload_yt(OUTPUT, title))
 run()
