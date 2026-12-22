@@ -231,8 +231,11 @@ def generate_documentary(topic: str, niche: str, research_headlines: list[dict[s
     if not 10 <= chapter_count <= 12:
         raise ValueError("A documentary must contain 10-12 chapters")
     research_headlines = research_headlines or []
-    headline_lines = [str(item.get("title", "")) for item in research_headlines if item.get("title")]
-    research_context = "\n".join(f"- {line}" for line in headline_lines[:8])
+    headline_lines = [
+        f"{item.get('title', '')}: {item.get('snippet', '')}".strip()
+        for item in research_headlines if item.get("title")
+    ]
+    research_context = "\n".join(f"- {line[:1000]}" for line in headline_lines[:8])
     outline_prompt = f"""Create a logical {chapter_count}-chapter documentary outline for the topic: {topic}
 Niche: {niche}
 Use a cold open and pattern-interrupt in chapter one, 10-12 deep-dive chapter topics, and a climax/conclusion at the end.
