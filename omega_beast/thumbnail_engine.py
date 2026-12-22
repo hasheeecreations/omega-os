@@ -42,7 +42,7 @@ def _fit_text(text: str, font_path: str, max_width: int, start_size: int = 118) 
 
 
 def build_thumbnail(subject_image: Path | None, title: str, topic: str, output: Path,
-                    variant: int = 0) -> Path:
+                    variant: int = 0, thumbnail_text: str | None = None) -> Path:
     width, height = 1280, 720
     if subject_image and subject_image.exists():
         try:
@@ -89,7 +89,7 @@ def build_thumbnail(subject_image: Path | None, title: str, topic: str, output: 
     draw.rounded_rectangle((54, 72, 252, 118), radius=12, fill=accent + (245,))
     badge_font = ImageFont.truetype(_font_path(), 22) if _font_path() else ImageFont.load_default()
     draw.text((73, 83), "THE DEEP DIVE", font=badge_font, fill=(5, 10, 20, 255))
-    words = _three_word_hook(title, topic).split()
+    words = (thumbnail_text or _three_word_hook(title, topic)).split()[:3]
     phrase = "\n".join(" ".join(words[index:index + 1]) for index in range(len(words)))
     font_path = _font_path()
     font = _fit_text(" ".join(words), font_path, 600, 110)
@@ -115,13 +115,14 @@ def build_thumbnail(subject_image: Path | None, title: str, topic: str, output: 
 
 
 def build_thumbnail_variants(subject_image: Path | None, title: str, topic: str,
-                             output_dir: Path, count: int = 3) -> list[Path]:
+                             output_dir: Path, count: int = 3,
+                             thumbnail_text: str | None = None) -> list[Path]:
     """Create three visual CTR variants; the YouTube API can attach only one at a time."""
     output_dir.mkdir(parents=True, exist_ok=True)
     count = max(1, min(3, int(count)))
     paths = []
     for variant in range(count):
         path = output_dir / f"thumbnail-variant-{variant + 1}.jpg"
-        build_thumbnail(subject_image, title, topic, path, variant=variant)
+        build_thumbnail(subject_image, title, topic, path, variant=variant, thumbnail_text=thumbnail_text)
         paths.append(path)
     return paths
