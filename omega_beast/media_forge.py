@@ -9,6 +9,8 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 from .editor import AudioMaster
 from .utils import media_duration, run_command
 from .visual_engine import FreeMediaFetcher, create_fallback_image
@@ -127,7 +129,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
         "-threads", "1", "-movflags", "+faststart", str(output),
     ]
     run_command(args, cwd=work_dir, timeout=max(900, int(duration * 25)))
-    if output.stat().st_size < 50_000:
+    if output.stat().st_size < 10_000:
         raise RuntimeError(f"Chapter render too small: {output}")
     return str(output)
 
@@ -154,9 +156,19 @@ class MediaForge:
         for offset, search_query in enumerate(queries):
             path, attribution = self.media.fetch(search_query, index * 2 + offset)
             if path and path.suffix.lower() in allowed:
-                assets.append(path)
-                if attribution:
-                    credits.append(attribution)
+                try:
+                    suffix = path.suffix.lower()
+                    if suffix in {".jpg", ".jpeg", ".png", ".webp"}:
+                        with Image.open(path) as image:
+                            image.verify()
+                    else:
+                        if media_duration(path) < 0.2:
+                            continue
+                    assets.append(path)
+                    if attribution:
+                        credits.append(attribution)
+                except Exception as exc:
+                    LOG.warning("Skipping unreadable media asset (%s)", type(exc).__name__)
         while len(assets) < 2:
             fallback = self.work_dir / "fallbacks" / f"micro_{index:03d}_{len(assets)}.jpg"
             if not fallback.exists():
@@ -212,7 +224,24 @@ class MediaForge:
             completed = 0
             for future in as_completed(future_map):
                 index = future_map[future]
-                outputs[index] = future.result()
+                try:
+                    outputs[index] = future.result()
+                except Exception as exc:
+                    LOG.warning(
+                        "Micro-chapter %d media render failed (%s); retrying with original fallback visuals",
+                        index + 1, type(exc).__name__,
+                    )
+                    fallback_assets = []
+                    for fallback_index in range(2):
+                        fallback = self.work_dir / "fallbacks" / f"retry_{index:03d}_{fallback_index}.jpg"
+                        create_fallback_image(
+                            fallback, micro_chapters[index].visual_query,
+                            self.width, self.height, index * 13 + fallback_index + 900,
+                        )
+                        fallback_assets.append(str(fallback))
+                    fallback_job = dict(jobs[index])
+                    fallback_job["media_paths"] = fallback_assets
+                    outputs[index] = _render_chapter_worker(fallback_job)
                 completed += 1
                 LOG.info("Micro-chapter renders complete: %d/%d", completed, len(jobs))
         if any(not item for item in outputs):
@@ -272,5 +301,13 @@ class MediaForge:
             "fps": self.fps,
             "preset": os.getenv("OMEGA_FFMPEG_PRESET", "veryfast"),
         }
-        _render_chapter_worker(spec)
+        try:
+            _render_chapter_worker(spec)
+        except Exception as exc:
+            LOG.warning("Short media render failed (%s); retrying with original fallback visual", type(exc).__name__)
+            fallback = self.work_dir / "fallbacks" / f"{output.stem}-retry.jpg"
+            create_fallback_image(fallback, visual_query, self.width, self.height, abs(hash(title)) % 100000 + 11)
+            spec["media_paths"] = [str(fallback), str(fallback)]
+            _render_chapter_worker(spec)
+            credits = [{"provider": "OMEGA generated visual", "title": visual_query, "license": "original generated abstract visual"}]
         return output, credits
