@@ -1,0 +1,177 @@
+name: OMEGA BEAST v3 — 10 Long + 50 Shorts Daily Factory
+
+on:
+  schedule:
+    - cron: "0 12 * * *"
+  workflow_dispatch:
+    inputs:
+      publish_timezone:
+        description: "IANA timezone for peak-hour publishing"
+        required: true
+        default: "America/New_York"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: omega-beast-v3-daily-factory
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.11"
+  OMEGA_REGION: "US"
+  OMEGA_NICHE: "personal finance, business, technology and self improvement"
+  OMEGA_SUBREDDITS: "technology,business,worldnews,science,personalfinance,Entrepreneur,investing,history,geopolitics"
+  OMEGA_AUTO_TREND: "true"
+  OMEGA_FORMAT: "long"
+  OMEGA_UPLOAD: "true"
+  OMEGA_PUBLISH_TIMEZONE: \${{ inputs.publish_timezone || 'America/New_York' }}
+  OMEGA_VOICE: "en-US-AndrewNeural"
+  OMEGA_LONG_VOICE_RATE: "+8%"
+  OMEGA_SHORT_VOICE_RATE: "+10%"
+  OMEGA_CHAPTER_COUNT: "10"
+  OMEGA_MIN_LONG_WORDS: "3000"
+  OMEGA_RENDER_WORKERS: "4"
+  OLLAMA_MODEL: "qwen2.5:3b"
+  OLLAMA_BASE_URL: "http://127.0.0.1:11434"
+
+jobs:
+  plan:
+    name: Omni-Trend Radar — select 10 fresh topics
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      plan_created: \${{ steps.export.outputs.created }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref_name }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: \${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Build daily topic plan
+        run: python -m omega_beast.factory_orchestrator plan --output factory-plan/plan.json --count 10
+      - name: Export plan timestamp
+        id: export
+        run: echo "created=$(python -c 'import json; print(json.load(open("factory-plan/plan.json"))["created_at"])')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omega-v3-topic-plan
+          path: factory-plan/plan.json
+          retention-days: 2
+
+  render-and-publish:
+    name: "Factory job \${{ matrix.job_index }} — 1 Long + 5 Shorts"
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        job_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    env:
+      YOUTUBE_TOKEN_POOL_JSON: \${{ secrets.YOUTUBE_TOKEN_POOL_JSON }}
+      YT_CLIENT_ID: \${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: \${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: \${{ secrets.YT_REFRESH_TOKEN }}
+      GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+      YT_PRIVACY: "private"
+      YT_CATEGORY_ID: "27"
+      OMEGA_RENDER_WORKERS: "4"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref_name }}
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: \${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Restore local Ollama model cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: omega-ollama-qwen25-3b-\${{ runner.os }}-v1
+      - name: Start keyless local LLM
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull "$OLLAMA_MODEL"
+      - uses: actions/download-artifact@v4
+        with:
+          name: omega-v3-topic-plan
+          path: factory-plan
+      - name: Generate long documentary and five Shorts, then schedule uploads
+        env:
+          JOB_INDEX: \${{ matrix.job_index }}
+        run: |
+          python -m omega_beast.factory_orchestrator job \
+            --job-index "$JOB_INDEX" \
+            --plan factory-plan/plan.json \
+            --output-root output
+      - name: Upload compact job result for the single-writer finalizer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-v3-job-result-\${{ matrix.job_index }}
+          path: output/job-\${{ format('{0:02d}', matrix.job_index) }}/factory_result.json
+          if-no-files-found: ignore
+          retention-days: 2
+
+  finalize-memory:
+    name: Persist published-topic memory
+    needs: [plan, render-and-publish]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: \${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: \${{ env.PYTHON_VERSION }}
+      - name: Download successful matrix results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: omega-v3-job-result-*
+          path: factory-results
+          merge-multiple: true
+      - name: Merge topic memory and run summary
+        run: |
+          python -m omega_beast.factory_orchestrator finalize \
+            --results-dir factory-results \
+            --history-file history/published_topics.json
+      - name: Commit memory once (avoid matrix write races)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history/published_topics.json history/last_factory_run.json
+          if git diff --cached --quiet; then
+            echo "No topic-memory changes to commit."
+            exit 0
+          fi
+          git commit -m "chore: update OMEGA BEAST v3 topic memory [skip ci]"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
