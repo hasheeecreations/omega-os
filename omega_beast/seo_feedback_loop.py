@@ -33,7 +33,7 @@ def collect_channel_videos(youtube, limit: int = 50) -> list[dict[str, Any]]:
     return response.get("items", [])
 
 
-def analyze_videos(items: list[dict[str, Any]], niche_id: str = "general") -> dict[str, Any>:
+def analyze_videos(items: list[dict[str, Any]], niche_id: str = "general") -> dict[str, Any]:
     rows, keyword_counter, archetypes, hour_counter = [], Counter(), Counter(), Counter()
     for item in items:
         snippet = item.get("snippet", {})
