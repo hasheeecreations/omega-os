@@ -36,8 +36,8 @@ def build_publish_schedule(count: int = 10, shorts_per_long: int = 5,
     start = _next_peak_start(now, zone_name)
     zone = ZoneInfo(zone_name)
     # Ten long videos span the six-hour 17:00–23:00 audience window.
-    parent_step = timedelta(minutes=36)
-    short_step = timedelta(minutes=5)
+    parent_step = timedelta(minutes=32)
+    short_offsets = [25, 33, 41, 49, 57]
     result: list[PublishSlot] = []
     for parent_index in range(count):
         parent_local = start + parent_step * parent_index
@@ -48,7 +48,8 @@ def build_publish_schedule(count: int = 10, shorts_per_long: int = 5,
             publish_at=parent_local.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         ))
         for short_index in range(shorts_per_long):
-            child_local = parent_local + short_step * (short_index + 1)
+            offset_minutes = short_offsets[short_index] if short_index < len(short_offsets) else 25 + short_index * 8
+            child_local = parent_local + timedelta(minutes=offset_minutes)
             result.append(PublishSlot(
                 kind="short",
                 parent_index=parent_index + 1,
