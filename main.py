@@ -1,4 +1,4 @@
-import os, json, shutil, asyncio, subprocess, urllib.parse, time, requests, edge_tts
+import os, json, shutil, asyncio, subprocess, urllib.parse, requests, edge_tts
 from pathlib import Path
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build as yt_build
@@ -48,8 +48,8 @@ def get_script(topic):
         return fb_title, fb_beats
 
 async def synth_line(text, mp3_path):
-    voices = ["en-US-ChristopherNeural", "en-US-GuyNeural", "en-GB-RyanNeural", "en-US-AndrewNeural"]
-    for attempt in range(4):
+    voices = ["en-US-ChristopherNeural", "en-US-GuyNeural", "en-GB-RyanNeural"]
+    for attempt in range(3):
         v = voices[attempt % len(voices)]
         try:
             comm = edge_tts.Communicate(text, v, rate="+13%")
@@ -65,10 +65,9 @@ async def synth_line(text, mp3_path):
             if mp3_path.exists() and mp3_path.stat().st_size > 1000:
                 return ev
         except Exception as e:
-            print(f"Voice {v} retry {attempt+1}:", e)
+            print(f"EdgeTTS retry {attempt+1}:", e)
             await asyncio.sleep(1.5)
 
-    # Google TTS fallback if Edge-TTS datacenter IP is blocked
     tts_url = url_join(["translate", "google", "com"], "/translate_tts")
     r = requests.get(tts_url, params={"ie": "UTF-8", "client": "tw-ob", "tl": "en", "q": text}, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
     mp3_path.write_bytes(r.content)
@@ -178,9 +177,10 @@ def upload_yt(mp4, title):
     res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
     yt_host = ".".join(["youtube", "com"])
     return f"https://{yt_host}/shorts/{res['id']}"
+
 def run():
-if WORK.exists():
-shutil.rmtree(WORK)
+    if WORK.exists():
+        shutil.rmtree(WORK)
 WORK.mkdir(parents=True, exist_ok=True)
 topic = os.getenv("TOPIC", "The 1% Trading Rule")
 title, beats = get_script(topic)
@@ -199,7 +199,3 @@ subprocess.run([
 link = upload_yt(OUTPUT, title)
 print("PUBLISHED TO YOUTUBE:", link)
 run()
-
-<FollowUp>
-Is bulletproof **`main.py`** ko commit karke **Actions -> OMEGA BEAST Auto-Publisher -> Run workflow** dabayein — ab Edge-TTS IP block ka masla bhi 100% solve ho gaya hai!
-</FollowUp>
