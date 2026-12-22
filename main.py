@@ -1,4 +1,4 @@
-import os, json, shutil, asyncio, subprocess, urllib.parse, requests, edge_tts
+import os, json, shutil, random, asyncio, subprocess, urllib.parse, requests, edge_tts
 from pathlib import Path
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build as yt_build
@@ -80,7 +80,7 @@ async def make_audio(beats):
         ev = await synth_line(b["line"].strip(), mp3)
         subprocess.run([
             "ffmpeg", "-y", "-i", str(mp3),
-            "-af", "highpass=f=80,acompressor=threshold=-18dB:ratio=3,apad=pad_dur=0.14,dynaudnorm,volume=1.65",
+            "-af", "highpass=f=80,acompressor=threshold=-18dB:ratio=3,apad=pad_dur=0.14,dynaudnorm,volume=1.7",
             "-ar", "44100", "-ac", "2", str(wav)
         ], check=True)
         d = dur_of(wav)
@@ -146,18 +146,29 @@ def make_visuals(beats, durs):
     return vraw
 
 def make_subs(words):
-    hdr = "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: G,DejaVu Sans,96,&H0000D7FF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,9,4,2,50,50,380,1\nStyle: W,DejaVu Sans,96,&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,9,4,2,50,50,380,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    font_name = "The Bold Font" if (ROOT / "resource/fonts/TheBoldFont.ttf").exists() else "DejaVu Sans"
+    hdr = f"[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: G,{font_name},98,&H0000D7FF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,9,4,2,50,50,380,1\nStyle: W,{font_name},98,&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,1,0,1,9,4,2,50,50,380,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     evs, i = [], 0
     while i < len(words):
         grp = words[i:i+2]
         st, en = ass_time(grp[0][0]), ass_time(grp[-1][1] + 0.04)
         txt = " ".join(g[2].upper() for g in grp)
         sty = "G" if (i // 2) % 2 == 0 else "W"
-        evs.append(f"Dialogue: 1,{st},{en},{sty},,0,0,0,,{{\\fscx126\\fscy126\\t(0,80,\\fscx100\\fscy100)}}{txt}")
+        evs.append(f"Dialogue: 1,{st},{en},{sty},,0,0,0,,{{\\fscx128\\fscy128\\t(0,80,\\fscx100\\fscy100)}}{txt}")
         i += 2
     ap = WORK / "subs.ass"
     ap.write_text(hdr + "\n".join(evs), encoding="utf-8")
     return ap
+
+def pick_bgm():
+    songs_dir = ROOT / "resource" / "songs"
+    if songs_dir.exists():
+        tracks = list(songs_dir.glob("*.mp3"))
+        if tracks:
+            chosen = random.choice(tracks)
+            print("Selected Studio BGM:", chosen.name)
+            return chosen
+    return None
 
 def upload_yt(mp4, title):
     tu = url_join(["oauth2", "googleapis", "com"], "/token")
@@ -172,15 +183,14 @@ def upload_yt(mp4, title):
     yt = yt_build("youtube", "v3", credentials=Credentials(token=r["access_token"]))
     body = {
         "snippet": {"title": title[:95], "description": f"{title}\n\n#trading #finance #shorts", "tags": ["trading", "finance", "shorts"], "categoryId": "27"},
-        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
-    }
-    res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
-    yt_host = ".".join(["youtube", "com"])
-    return f"https://{yt_host}/shorts/{res['id']}"
-
+"status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+}
+res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
+yt_host = ".".join(["youtube", "com"])
+return f"https://{yt_host}/shorts/{res['id']}"
 def run():
-    if WORK.exists():
-        shutil.rmtree(WORK)
+if WORK.exists():
+shutil.rmtree(WORK)
 WORK.mkdir(parents=True, exist_ok=True)
 topic = os.getenv("TOPIC", "The 1% Trading Rule")
 title, beats = get_script(topic)
@@ -188,7 +198,19 @@ mwav, durs, words = asyncio.run(make_audio(beats))
 tot = dur_of(mwav)
 vraw = make_visuals(beats, durs)
 subs = make_subs(words)
+bgm = pick_bgm()
+fonts_dir = str((ROOT / "resource" / "fonts").resolve())
 prog = f"drawbox=x=0:y=1898:w='iw*(t/{max(tot,1):.2f})':h=22:color=0xFFD700@0.95:t=fill"
+if bgm:
+subprocess.run([
+"ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav), "-stream_loop", "-1", "-i", str(bgm),
+"-filter_complex",
+f"[0:v]ass={subs.name}:fontsdir={fonts_dir},{prog}[v];[2:a]volume=0.14[bg];[1:a][bg]amix=inputs=2:duration=first:normalize=0[a]",
+"-map", "[v]", "-map", "[a]",
+"-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+"-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)
+], cwd=str(WORK), check=True)
+else:
 subprocess.run([
 "ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav),
 "-filter_complex", f"[0:v]ass={subs.name},{prog}[v]",
@@ -199,3 +221,11 @@ subprocess.run([
 link = upload_yt(OUTPUT, title)
 print("PUBLISHED TO YOUTUBE:", link)
 run()
+
+### Ab Run Karein:
+1. Dono files (**`.github/workflows/omega_swarm.yml`** aur **`main.py`**) commit karein.
+2. **Actions -> OMEGA BEAST Auto-Publisher -> Run workflow** dabayein — is baar aapki video mein **30 Studio BGM Tracks (`MoneyPrinterTurbo`) + `TheBoldFont` (`Remotion`) + SFX & Motion Zoom (`ShortGPT`) + AI & Stock Visuals** sab ek saath merge ho kar YouTube par publish honge!
+
+<FollowUp>
+Dono files commit karke **Run workflow** chalayein aur naya YouTube Short link dekh kar batayein ke ab **Studio Music + Bold Font + Motion Cuts** kaisa laga!
+</FollowUp>
