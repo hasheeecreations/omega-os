@@ -209,7 +209,7 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
         if not short_title:
             short_title = f"Chapter {chapter_number} Key Moment"
         selected.append(ShortMoment(
-            title=short_title[:75],
+            title=(f"{short_title} — {len(selected) + 1}")[:75],
             text=cleaned + " The complete documentary is linked below.",
             hashtags=["#Shorts", "#Explained", "#Documentary"],
             source_chapter=chapter_number,
