@@ -13,7 +13,7 @@ from omega_beast.peak_scheduler import build_publish_schedule, schedule_for_job
 from omega_beast.quota_rotator import load_profiles, profile_for_job, QuotaDeferred, raise_if_quota_exceeded
 from omega_beast.omni_uploader import _safe_tags
 from omega_beast.script_architect import split_micro_chapters, extract_short_moments
-from omega_beast.thumbnail_engine import build_thumbnail
+from omega_beast.thumbnail_engine import build_thumbnail, build_thumbnail_variants
 from omega_beast.visual_engine import create_fallback_image
 from omega_beast.media_forge import _render_chapter_worker, _write_long_ass
 from omega_beast.utils import run_command, media_duration
@@ -228,6 +228,17 @@ class VideoBrollSmokeTests(unittest.TestCase):
 
 
 class ThumbnailTests(unittest.TestCase):
+    def test_three_ctr_visual_variants_are_generated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = create_fallback_image(root / "source.jpg", "documentary investigation", 1280, 720, 7)
+            variants = build_thumbnail_variants(
+                source, "The Hidden Cost of Debt", "debt", root / "variants", count=3
+            )
+            self.assertEqual(len(variants), 3)
+            self.assertTrue(all(path.exists() for path in variants))
+            self.assertEqual(len({path.read_bytes() for path in variants}), 3)
+
     def test_thumbnail_is_mobile_readable_1280_by_720(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
