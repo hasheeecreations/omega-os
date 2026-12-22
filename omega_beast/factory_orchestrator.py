@@ -205,6 +205,7 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
         str(trend.get("source", "public trends")),
     )
     metadata["title"] = documentary.title[:100]
+    metadata["topic"] = topic
     metadata["description"] += (
         "\n\nThis documentary has five companion Shorts. See the series playlist after upload."
     )
@@ -224,6 +225,7 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
         "status": "rendered",
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    result_path = output_dir / "factory_result.json"
     if not skip_upload and settings.upload:
         profile = profile_for_job(job_index)
         parent_time, short_times = schedule_for_job(
@@ -232,22 +234,37 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
             shorts_per_long=5,
             zone_name=os.getenv("OMEGA_PUBLISH_TIMEZONE", "America/New_York"),
         )
-        published = publish_parent_and_shorts(
-            job_index=job_index,
-            long_video=long_output,
-            long_metadata=metadata,
-            thumbnail=thumbnail_path,
-            short_items=short_outputs,
-            parent_publish_at=parent_time,
-            short_publish_times=short_times,
-            profile=profile,
-        )
-        result.update(published)
-        result["status"] = published.get("status", "partial")
+        try:
+            published = publish_parent_and_shorts(
+                job_index=job_index,
+                long_video=long_output,
+                long_metadata=metadata,
+                thumbnail=thumbnail_path,
+                short_items=short_outputs,
+                parent_publish_at=parent_time,
+                short_publish_times=short_times,
+                profile=profile,
+                progress_path=result_path,
+                topic=topic,
+            )
+            result.update(published)
+            result["status"] = published.get("status", "partial")
+        except Exception as exc:
+            # Persist partial IDs so the daily memory finalizer does not upload duplicate parents.
+            if result_path.exists():
+                try:
+                    partial = json.loads(result_path.read_text(encoding="utf-8"))
+                    if partial.get("long_video_id") or partial.get("short_video_ids"):
+                        result.update(partial)
+                        result["status"] = "partial"
+                        result["upload_error"] = str(exc)[:1500]
+                        result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+                except (OSError, json.JSONDecodeError):
+                    LOG.exception("Could not merge partial upload checkpoint")
+            raise
     else:
         LOG.info("Job %d rendered only; upload skipped", job_index)
 
-    result_path = output_dir / "factory_result.json"
     result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     return result_path
 
