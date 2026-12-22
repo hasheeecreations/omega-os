@@ -77,8 +77,8 @@ The workflow uses a 10-entry matrix: job indexes 1 through 10. Each job writes a
 ## Peak-time scheduler
 
 The default zone is America/New_York, which follows daylight-saving changes automatically. The target window is 17:00–23:00 local time:
-- Long documentaries are spaced every 32 minutes (17:00, 17:32, 18:04, …, 21:48).
-- Each parent's five Shorts follow at +25, +33, +41, +49 and +57 minutes, keeping the parent upload and processing window ahead of the first child release.
+- Long documentaries are spaced every 36 minutes (17:00, 17:36, 18:12, …, 22:24).
+- Each parent's five Shorts follow at +6, +12, +18, +24 and +30 minutes. This creates 60 non-overlapping release slots six minutes apart from 17:00 through 22:54.
 - YouTube receives UTC ISO-8601 publishAt timestamps. The upload status is set to private, because the YouTube API only accepts publishAt for private videos that have never been published.
 
 publishAt is a scheduled publication time, not a guaranteed viewer-traffic result. Test your channel's own analytics and change the timezone/workflow input when your audience data suggests a different window.
