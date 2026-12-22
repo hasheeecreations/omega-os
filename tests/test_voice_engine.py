@@ -56,8 +56,9 @@ class EdgeTTSResilienceTests(unittest.TestCase):
              patch("omega_beast.voice_engine.asyncio.sleep", new=AsyncMock()):
             output = Path(tmp) / "chunk.mp3"
             boundaries = asyncio.run(_synthesize_one("Ready now.", "en-US-AndrewNeural", "+8%", output))
+            output_exists = output.exists()
         self.assertEqual(state["calls"], 3)
-        self.assertTrue(output.exists())
+        self.assertTrue(output_exists)
         self.assertEqual(boundaries[0]["text"], "Ready")
 
     def test_five_retries_then_gtts_fallback_recovers_connection_closed_error(self):
@@ -84,11 +85,12 @@ class EdgeTTSResilienceTests(unittest.TestCase):
              patch("omega_beast.voice_engine.asyncio.sleep", new=AsyncMock()):
             output = Path(tmp) / "fallback.mp3"
             boundaries = asyncio.run(_synthesize_one("This chunk must not be lost.", "en-US-AndrewNeural", "+8%", output))
+            output_exists = output.exists()
         self.assertEqual(state["calls"], EDGE_MAX_RETRIES + 1)
         gtts.assert_called_once()
         local_tts.assert_not_called()
         self.assertEqual(boundaries, [])
-        self.assertTrue(output.exists())
+        self.assertTrue(output_exists)
 
     def test_pyttsx3_is_last_resort_when_gtts_fails(self):
         class AlwaysClosed:
@@ -111,9 +113,10 @@ class EdgeTTSResilienceTests(unittest.TestCase):
              patch("omega_beast.voice_engine.asyncio.sleep", new=AsyncMock()):
             output = Path(tmp) / "local.mp3"
             boundaries = asyncio.run(_synthesize_one("Local backup narration.", "en-US-AndrewNeural", "+8%", output))
+            output_exists = output.exists()
         local_tts.assert_called_once()
         self.assertEqual(boundaries, [])
-        self.assertTrue(output.exists())
+        self.assertTrue(output_exists)
 
 
 if __name__ == "__main__":
