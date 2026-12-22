@@ -107,9 +107,18 @@ jobs:
         with:
           path: ~/.ollama/models
           key: omega-ollama-qwen25-3b-${{ runner.os }}-v1
-      - name: Start keyless local LLM
+      - uses: actions/download-artifact@v4
+        with:
+          name: omega-v3-topic-plan
+          path: factory-plan
+      - name: Start keyless local LLM, generate documentary and publish its Shorts
+        env:
+          JOB_INDEX: ${{ matrix.job_index }}
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama.service 2>/dev/null || true
+          export OLLAMA_MODELS="$HOME/.ollama/models"
+          mkdir -p "$OLLAMA_MODELS"
           ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
           for attempt in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
@@ -117,14 +126,6 @@ jobs:
           done
           curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
           ollama pull "$OLLAMA_MODEL"
-      - uses: actions/download-artifact@v4
-        with:
-          name: omega-v3-topic-plan
-          path: factory-plan
-      - name: Generate long documentary and five Shorts, then schedule uploads
-        env:
-          JOB_INDEX: ${{ matrix.job_index }}
-        run: |
           python -m omega_beast.factory_orchestrator job \
             --job-index "$JOB_INDEX" \
             --plan factory-plan/plan.json \
