@@ -16,8 +16,8 @@ def _ollama(prompt: str) -> dict[str, Any]:
     model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
     response = requests.post(
         base + "/api/generate",
-        json={"model": model, "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": 0.8}},
-        timeout=(10, 240),
+        json={"model": model, "prompt": prompt, "stream": False, "format": "json", "options": {"temperature": 0.8, "num_predict": 1200}},
+        timeout=(10, 600),
     )
     response.raise_for_status()
     return extract_json(response.json().get("response", ""))
@@ -40,7 +40,7 @@ def _groq(prompt: str) -> dict[str, Any]:
                 {"role": "user", "content": prompt},
             ],
         },
-        timeout=(10, 120),
+        timeout=(10, 240),
     )
     response.raise_for_status()
     return extract_json(response.json()["choices"][0]["message"]["content"])
@@ -50,7 +50,7 @@ def _gemini(prompt: str) -> dict[str, Any]:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if not key:
         raise RuntimeError("GEMINI_API_KEY not configured")
-    model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
     response = requests.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
         params={"key": key},
