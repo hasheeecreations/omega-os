@@ -70,7 +70,7 @@ def _json_call(prompt: str, stage: str) -> tuple[dict[str, Any], str]:
     data, provider = generate_json(prompt)
     if not isinstance(data, dict):
         raise RuntimeError(
-            f"No usable LLM response for {stage}. Configure local Ollama or a free-tier Groq/Gemini key. "
+            f"No usable LLM response for {stage}. Configure GROQ_API_KEY and/or GEMINI_API_KEY; g4f is a last-resort keyless fallback. "
             "The documentary pipeline refuses to publish generic filler as researched long-form content."
         )
     return data, provider
