@@ -94,7 +94,7 @@ def build_thumbnail(subject_image: Path | None, title: str, topic: str, output: 
     font_path = _font_path()
     font = _fit_text(" ".join(words), font_path, 600, 110)
     # Render each word on its own line to keep three-word copy readable at mobile size.
-    word_font = ImageFont.truetype(font_path, min(142, font.size + 16)) if font_path else ImageFont.load_default()
+    word_font = ImageFont.truetype(font_path, min(142, int(getattr(font, 'size', 110)) + 16)) if font_path else ImageFont.load_default()
     y = 185
     for index, word in enumerate(words):
         bbox = draw.textbbox((0, 0), word, font=word_font, stroke_width=0)
