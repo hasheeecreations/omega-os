@@ -18,15 +18,16 @@ jobs:
         with:
           python-version: "3.10"
       - run: pip install gTTS requests google-auth google-auth-oauthlib google-api-python-client
-      - name: Pull Studio BGM, Fonts & SFX
+      - name: Pull Studio BGM & Fonts
         run: |
           mkdir -p resource/songs resource/fonts
-          git clone --depth 1 --filter=blob:none --sparse https://github.com mpt_tmp
+          GH="https://github.com"
+          git clone --depth 1 --filter=blob:none --sparse "${GH}/harry0703/MoneyPrinterTurbo.git" mpt_tmp
           cd mpt_tmp && git sparse-checkout set resource && cd ..
           cp -rn mpt_tmp/resource/songs/* ./resource/songs/ 2>/dev/null || true
           cp -rn mpt_tmp/resource/fonts/* ./resource/fonts/ 2>/dev/null || true
           rm -rf mpt_tmp
-          git clone --depth 1 --filter=blob:none --sparse https://github.com rem_tmp
+          git clone --depth 1 --filter=blob:none --sparse "${GH}/remotion-dev/template-tiktok.git" rem_tmp
           cd rem_tmp && git sparse-checkout set public && cd ..
           cp -rn rem_tmp/public/*.ttf ./resource/fonts/ 2>/dev/null || true
           rm -rf rem_tmp
