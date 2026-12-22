@@ -39,11 +39,17 @@ def _unique_phrases(values: Iterable[str]) -> list[str]:
     return result
 
 
+def _primary_keyword(value: str) -> str:
+    words = re.findall(r"[A-Za-z0-9]+", _normalize(value))
+    # A compact 1–4 word head term can be front-loaded without truncating the topic itself.
+    return " ".join(words[:4])[:34].strip()
+
+
 def candidate_titles(topic: str, keywords: list[str] | None = None,
                      winning_patterns: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     keywords = _unique_phrases([topic, *(keywords or [])])
-    primary = keywords[0] if keywords else topic
-    short = primary[:42].rstrip(" :-")
+    primary = _primary_keyword(keywords[0] if keywords else topic)
+    short = primary[:34].rstrip(" :-")
     raw_titles = [
         ("Curiosity Gap", f"{short}: The Hidden Story"),
         ("Curiosity Gap", f"What Nobody Explains About {short}"),
@@ -161,7 +167,7 @@ def package_video(topic: str, keywords: list[str], niche: str,
                   duration_seconds: int, winning_patterns: dict[str, Any] | None = None,
                   parent_url: str = "", short_urls: list[str] | None = None) -> CTRPack:
     phrases = _unique_phrases([*keywords, topic])
-    primary = phrases[0] if phrases else topic
+    primary = _primary_keyword(phrases[0] if phrases else topic)
     candidates = candidate_titles(primary, keywords, winning_patterns)
     selected = candidates[0]
     thumbnail_text = "LOOK BEYOND THIS"
