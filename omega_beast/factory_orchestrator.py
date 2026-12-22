@@ -43,7 +43,8 @@ def create_plan(output_path: Path, count: int = 10) -> Path:
         ).split(",") if item.strip()
     )
     plan = build_daily_topic_plan(
-        settings.root, count=count, region=os.getenv("OMEGA_REGION", "US"), subreddits=subreddits
+        settings.root, count=count, region=os.getenv("OMEGA_REGION", "US"),
+        subreddits=subreddits, niche=settings.niche,
     )
     planned_at = datetime.now(timezone.utc)
     publish_timezone = os.getenv("OMEGA_PUBLISH_TIMEZONE", "America/New_York")
@@ -71,7 +72,11 @@ def _research_for_topic(item: dict[str, Any]) -> list[dict[str, str]]:
         result.append({"title": f"Trend source: {item.get('source', 'public feed')}", "url": source_url})
     for headline in item.get("research_headlines", [])[:8]:
         if headline.get("title") and headline.get("url"):
-            result.append({"title": str(headline["title"]), "url": str(headline["url"])})
+            result.append({
+                "title": str(headline["title"]),
+                "url": str(headline["url"]),
+                "snippet": str(headline.get("snippet") or "")[:800],
+            })
     return result
 
 
