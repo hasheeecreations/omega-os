@@ -58,8 +58,6 @@ def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at
             "privacyStatus": "private",
             "publishAt": publish_at,
             "selfDeclaredMadeForKids": False,
-            "containsSyntheticMedia": bool(metadata.get("contains_synthetic_media", False)),
-            "paidProductPlacementDetails": {"hasPaidProductPlacement": False},
         },
     }
     request = youtube.videos().insert(
