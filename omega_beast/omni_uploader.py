@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -8,7 +9,7 @@ from typing import Any
 
 import requests
 
-from .quota_rotator import CredentialProfile, profile_for_job, raise_if_quota_exceeded, QuotaDeferred
+from .quota_rotator import CredentialProfile, profile_for_job, raise_if_quota_exceeded
 
 LOG = logging.getLogger("omega_beast.omni_uploader")
 
