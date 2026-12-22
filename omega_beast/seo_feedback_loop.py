@@ -33,7 +33,7 @@ def collect_channel_videos(youtube, limit: int = 50) -> list[dict[str, Any]]:
     return response.get("items", [])
 
 
-def analyze_videos(items: list[dict[str, Any]]) -> dict[str, Any]:
+def analyze_videos(items: list[dict[str, Any]], niche_id: str = "general") -> dict[str, Any>:
     rows, keyword_counter, archetypes, hour_counter = [], Counter(), Counter(), Counter()
     for item in items:
         snippet = item.get("snippet", {})
@@ -59,6 +59,7 @@ def analyze_videos(items: list[dict[str, Any]]) -> dict[str, Any]:
                      "likes": likes, "comments": comments, "score": score, "published_at": published_at})
     return {
         "updated_at": datetime.now(timezone.utc).isoformat(),
+        "niche_id": niche_id,
         "sample_size": len(rows),
         "winning_keywords": [{"keyword": key, "frequency": value} for key, value in keyword_counter.most_common(30)],
         "title_archetypes": dict(archetypes),
@@ -67,26 +68,32 @@ def analyze_videos(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def update_winning_patterns(output_path: Path, youtube=None, limit: int = 50) -> dict[str, Any]:
+def update_winning_patterns(output_path: Path, youtube=None, limit: int = 50,
+                            niche_id: str = "general") -> dict[str, Any]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if youtube is None:
         from .youtube_uploader import get_youtube_service
         youtube = get_youtube_service()
     try:
-        payload = analyze_videos(collect_channel_videos(youtube, limit))
+        payload = analyze_videos(collect_channel_videos(youtube, limit), niche_id=niche_id)
     except Exception as exc:
         LOG.warning("SEO feedback refresh failed (%s); preserving existing pattern memory", type(exc).__name__)
         if output_path.exists():
             return json.loads(output_path.read_text(encoding="utf-8"))
-        payload = {"updated_at": datetime.now(timezone.utc).isoformat(), "sample_size": 0,
-                   "winning_keywords": [], "title_archetypes": {}, "publish_hours_utc": [], "top_videos": []}
+        payload = {"updated_at": datetime.now(timezone.utc).isoformat(), "niche_id": niche_id,
+                   "sample_size": 0, "winning_keywords": [], "title_archetypes": {},
+                   "publish_hours_utc": [], "top_videos": []}
     output_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     return payload
 
 
-def load_winning_patterns(path: Path) -> dict[str, Any]:
+def load_winning_patterns(path: Path, niche_id: str = "general") -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-        return value if isinstance(value, dict) else {}
+        if not isinstance(value, dict):
+            return {}
+        by_niche = value.get("niche_patterns", {})
+        selected = by_niche.get(niche_id) if isinstance(by_niche, dict) else None
+        return selected if isinstance(selected, dict) else value
     except (OSError, json.JSONDecodeError):
         return {}
