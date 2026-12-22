@@ -77,8 +77,8 @@ The workflow uses a 10-entry matrix: job indexes 1 through 10. Each job writes a
 ## Peak-time scheduler
 
 The default zone is America/New_York, which follows daylight-saving changes automatically. The target window is 17:00–23:00 local time:
-- Long documentaries are spaced every 36 minutes (17:00, 17:36, 18:12, …, 22:24).
-- Each parent's five Shorts follow at +5, +10, +15, +20 and +25 minutes.
+- Long documentaries are spaced every 32 minutes (17:00, 17:32, 18:04, …, 21:48).
+- Each parent's five Shorts follow at +25, +33, +41, +49 and +57 minutes, keeping the parent upload and processing window ahead of the first child release.
 - YouTube receives UTC ISO-8601 publishAt timestamps. The upload status is set to private, because the YouTube API only accepts publishAt for private videos that have never been published.
 
 publishAt is a scheduled publication time, not a guaranteed viewer-traffic result. Test your channel's own analytics and change the timezone/workflow input when your audience data suggests a different window.
@@ -94,9 +94,10 @@ Google's current YouTube Data API documentation separates videos.insert into a d
 | playlistItems.insert | 60 | 50 | 3,000 |
 | commentThreads.insert | 60 | 50 | 3,000 |
 | thumbnails.set | 10 | 50 | 500 |
-| **Other-endpoint subtotal** | | | **7,000 of 10,000** |
+| videos.list processing checks (up to 30 per parent) | up to 300 | 1 | up to 300 |
+| **Other-endpoint subtotal** | | | **up to 7,300 of 10,000** |
 
-This leaves an approximate 3,000-unit buffer for retries and ancillary calls. It is a budget estimate, not a guarantee: inspect the Google Cloud Console quota page and the current official quota calculator before increasing volume. Daily quota resets at midnight Pacific Time.
+This leaves an approximate 2,700-unit buffer for retries and ancillary calls at the maximum thumbnail-processing poll count. It is a budget estimate, not a guarantee: inspect the Google Cloud Console quota page and the current official quota calculator before increasing volume. Daily quota resets at midnight Pacific Time.
 
 quota_rotator.py does not switch credentials after quotaExceeded to bypass a quota limit. It stops/defer-fails that upload. If a token pool contains multiple profiles, each must explicitly be approved and target a different, identified channel; jobs are assigned deterministically across those channels. A one-channel daily run is designed to fit the currently documented default quotas without quota evasion.
 
@@ -164,3 +165,11 @@ Run unit tests:
 - Edge TTS and public data sources require outbound network access and can rate-limit or change.
 - No software can guarantee virality, retention, CTR or recommendation traffic. This system automates production mechanics; audience response must be measured from YouTube Analytics.
 - The system intentionally fails closed on fewer than ten unique trends, insufficient script word count, wrong narration duration, missing Shorts, or API quota errors.
+
+
+## Official platform references
+
+- YouTube Data API quota calculator and method costs: https://developers.google.com/youtube/v3/determine_quota_cost
+- YouTube video resource, including scheduled publish status: https://developers.google.com/youtube/v3/docs/videos
+- YouTube playlist items resource: https://developers.google.com/youtube/v3/docs/playlistItems
+- GitHub-hosted runner specifications: https://docs.github.com/en/actions/reference/runners/github-hosted-runners
