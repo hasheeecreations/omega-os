@@ -14,6 +14,7 @@ from omega_beast.quota_rotator import load_profiles, profile_for_job
 from omega_beast.script_architect import split_micro_chapters, extract_short_moments
 from omega_beast.thumbnail_engine import build_thumbnail
 from omega_beast.visual_engine import create_fallback_image
+from omega_beast.media_forge import _render_chapter_worker, _write_long_ass
 
 
 def _make_chapters(count=10):
@@ -122,6 +123,36 @@ class QuotaProfileTests(unittest.TestCase):
         with patch.dict(os.environ, {"YOUTUBE_TOKEN_POOL_JSON": json.dumps(pool)}, clear=False):
             with self.assertRaises(RuntimeError):
                 load_profiles()
+
+
+class FFmpegSmokeTests(unittest.TestCase):
+    def test_micro_chapter_ffmpeg_filtergraph_renders(self):
+        import shutil
+        if not shutil.which("ffmpeg"):
+            self.skipTest("FFmpeg is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            image = create_fallback_image(root / "frame.jpg", "documentary visual", 320, 180, 10)
+            captions = root / "chapter.ass"
+            _write_long_ass(
+                [{"start": 0.0, "end": 0.4, "text": "TEST", "segment_index": 0, "visual_query": "documentary"}],
+                "Test chapter", captions, 320, 180, 0.8,
+            )
+            output = root / "chapter.mp4"
+            result = _render_chapter_worker({
+                "output": str(output),
+                "work_dir": str(root),
+                "ass_path": str(captions),
+                "images": [str(image)],
+                "font_dir": "/usr/share/fonts/truetype/dejavu",
+                "duration": 0.8,
+                "width": 320,
+                "height": 180,
+                "fps": 24,
+                "preset": "ultrafast",
+            })
+            self.assertEqual(Path(result), output)
+            self.assertGreater(output.stat().st_size, 20_000)
 
 
 class ThumbnailTests(unittest.TestCase):
