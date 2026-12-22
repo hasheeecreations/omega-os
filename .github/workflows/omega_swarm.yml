@@ -1,41 +1,85 @@
-name: OMEGA BEAST Auto-Publisher
+name: OMEGA BEAST Free Video Factory
+
 on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
     inputs:
       topic:
-        description: "Video Topic"
-        default: "The 1% Trading Rule"
+        description: "Leave blank to auto-select a trending topic"
+        required: false
+        default: ""
+        type: string
+      format:
+        description: "Output format"
+        required: true
+        default: "short"
+        type: choice
+        options:
+          - short
+          - long
+      upload:
+        description: "Upload to YouTube after rendering"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omega-beast-video-factory
+  cancel-in-progress: false
 
 jobs:
-  produce_and_upload:
+  produce-and-publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMEGA_AUTO_TREND: "true"
+      OMEGA_REGION: "US"
+      OMEGA_NICHE: "personal finance, business, technology and self improvement"
+      OMEGA_SUBREDDITS: "personalfinance,Entrepreneur,technology"
+      OMEGA_FORMAT: \${{ github.event.inputs.format || 'short' }}
+      OMEGA_TOPIC: \${{ github.event.inputs.topic || '' }}
+      OMEGA_UPLOAD: \${{ github.event_name != 'workflow_dispatch' || github.event.inputs.upload == 'true' }}
+      OMEGA_VOICE: "en-US-AndrewNeural"
+      OMEGA_VOICE_RATE: "+10%"
+      YT_PRIVACY: "public"
+      GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+      YT_CLIENT_ID: \${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: \${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: \${{ secrets.YT_REFRESH_TOKEN }}
+
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-      - run: pip install gTTS requests google-auth google-auth-oauthlib google-api-python-client
-      - name: Pull Studio BGM & Fonts
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install FFmpeg and fonts
         run: |
-          mkdir -p resource/songs resource/fonts
-          GH="https://github.com"
-          git clone --depth 1 --filter=blob:none --sparse "${GH}/harry0703/MoneyPrinterTurbo.git" mpt_tmp
-          cd mpt_tmp && git sparse-checkout set resource && cd ..
-          cp -rn mpt_tmp/resource/songs/* ./resource/songs/ 2>/dev/null || true
-          cp -rn mpt_tmp/resource/fonts/* ./resource/fonts/ 2>/dev/null || true
-          rm -rf mpt_tmp
-          git clone --depth 1 --filter=blob:none --sparse "${GH}/remotion-dev/template-tiktok.git" rem_tmp
-          cd rem_tmp && git sparse-checkout set public && cd ..
-          cp -rn rem_tmp/public/*.ttf ./resource/fonts/ 2>/dev/null || true
-          rm -rf rem_tmp
-      - env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
-          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
-          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-          TOPIC: ${{ github.event.inputs.topic || 'The 1% Trading Rule' }}
-        run: python main.py
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Build video and upload (when OAuth secrets exist)
+        run: python main.py --verbose
+      - name: Preserve rendered video and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-beast-output-\${{ github.run_number }}
+          path: |
+            output/*.mp4
+            work/script.json
+            work/trend.json
+            work/word_timestamps.json
+            work/media_attributions.json
+            work/youtube_metadata.json
+            youtube_url.txt
+          if-no-files-found: ignore
+          retention-days: 7
