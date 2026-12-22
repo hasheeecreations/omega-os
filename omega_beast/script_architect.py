@@ -122,7 +122,7 @@ Source notes from public feeds (headlines are leads, not verified evidence):
 Write 300-330 words of original spoken narration in natural, vivid English.
 For chapter 1, start with a two-sentence cold open that creates a precise curiosity gap; then use a pattern interrupt and clearly state what the viewer will understand.
 For every chapter, include a concrete example or explanatory analogy, distinguish established facts from uncertainty, and end with an unresolved question or forward reference.
-At roughly each third of the overall documentary, place a natural open loop that is paid off later; do not use repetitive fake cliffhangers.
+At roughly 3, 6, 9, 12, 15 and 18 minutes, place a natural open loop that is paid off later; do not use repetitive fake cliffhangers.
 For the final chapter, deliver the climax and resolve the main promise.
 Do not invent statistics, quotations, named studies, dates, or attributed claims. If a detail is not supported by the source notes or general well-established knowledge, label it as an example or uncertainty.
 Avoid padding, repeated thesis statements, generic motivational filler, or unsupported accusations.
@@ -230,7 +230,7 @@ def generate_documentary(topic: str, niche: str, research_headlines: list[dict[s
 Niche: {niche}
 Use a cold open and pattern-interrupt in chapter one, 10-12 deep-dive chapter topics, and a climax/conclusion at the end.
 The outline must be evidence-minded, non-repetitive, and suitable for an 18-22 minute narration.
-Return JSON only: {{"title":"accurate compelling title under 90 chars","chapters":["12 distinct chapter titles"],"description":"two-sentence summary","tags":["up to 15 topic tags"]}}
+Return JSON only: {{"title":"accurate compelling title under 90 chars","chapters":["exactly {chapter_count} distinct chapter titles"],"description":"two-sentence summary","tags":["up to 15 topic tags"]}}
 Do not invent breaking-news facts or use fake statistics."""
     outline, provider = _json_call(outline_prompt, "documentary outline")
     chapter_titles = [str(item).strip() for item in outline.get("chapters", []) if str(item).strip()]
