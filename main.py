@@ -1,5 +1,6 @@
-import os, json, shutil, random, asyncio, subprocess, urllib.parse, requests, edge_tts
+import os, json, shutil, random, subprocess, urllib.parse, requests
 from pathlib import Path
+from gtts import gTTS
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build as yt_build
 from googleapiclient.http import MediaFileUpload
@@ -47,51 +48,22 @@ def get_script(topic):
         print("Fallback script:", e)
         return fb_title, fb_beats
 
-async def synth_line(text, mp3_path):
-    voices = ["en-US-ChristopherNeural", "en-US-GuyNeural", "en-GB-RyanNeural"]
-    for attempt in range(3):
-        v = voices[attempt % len(voices)]
-        try:
-            comm = edge_tts.Communicate(text, v, rate="+13%")
-            ev = []
-            with open(mp3_path, "wb") as f:
-                async for ch in comm.stream():
-                    if ch["type"] == "audio":
-                        f.write(ch["data"])
-                    elif ch["type"] == "WordBoundary":
-                        st = ch["offset"] / 10_000_000.0
-                        du = ch["duration"] / 10_000_000.0
-                        ev.append((st, st + du, ch["text"]))
-            if mp3_path.exists() and mp3_path.stat().st_size > 1000:
-                return ev
-        except Exception as e:
-            print(f"EdgeTTS retry {attempt+1}:", e)
-            await asyncio.sleep(1.5)
-
-    tts_url = url_join(["translate", "google", "com"], "/translate_tts")
-    r = requests.get(tts_url, params={"ie": "UTF-8", "client": "tw-ob", "tl": "en", "q": text}, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
-    mp3_path.write_bytes(r.content)
-    return []
-
-async def make_audio(beats):
+def make_audio(beats):
     wavs, words, durs, off = [], [], [], 0.0
     for i, b in enumerate(beats):
         mp3, wav = WORK / f"r_{i}.mp3", WORK / f"v_{i}.wav"
-        ev = await synth_line(b["line"].strip(), mp3)
+        gTTS(text=b["line"].strip(), lang="en", tld="com", slow=False).save(str(mp3))
         subprocess.run([
             "ffmpeg", "-y", "-i", str(mp3),
-            "-af", "highpass=f=80,acompressor=threshold=-18dB:ratio=3,apad=pad_dur=0.14,dynaudnorm,volume=1.7",
+            "-af", "atempo=1.18,asetrate=44100*0.92,aresample=44100,highpass=f=80,acompressor=threshold=-18dB:ratio=3,apad=pad_dur=0.14,dynaudnorm,volume=1.7",
             "-ar", "44100", "-ac", "2", str(wav)
         ], check=True)
         d = dur_of(wav)
         durs.append(d)
         wavs.append(wav)
-        if ev:
-            words.extend([(off + s, off + max(e, s + 0.14), t) for s, e, t in ev])
-        else:
-            toks = b["line"].split()
-            st_d = d / max(len(toks), 1)
-            words.extend([(off + j * st_d, off + (j + 1) * st_d, t) for j, t in enumerate(toks)])
+        toks = b["line"].split()
+        st_d = d / max(len(toks), 1)
+        words.extend([(off + j * st_d, off + (j + 1) * st_d, t) for j, t in enumerate(toks)])
         off += d
     clist = WORK / "alist.txt"
     clist.write_text("\n".join(f"file '{w.resolve()}'" for w in wavs))
@@ -183,30 +155,31 @@ def upload_yt(mp4, title):
     yt = yt_build("youtube", "v3", credentials=Credentials(token=r["access_token"]))
     body = {
         "snippet": {"title": title[:95], "description": f"{title}\n\n#trading #finance #shorts", "tags": ["trading", "finance", "shorts"], "categoryId": "27"},
-"status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
-}
-res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
-yt_host = ".".join(["youtube", "com"])
-return f"https://{yt_host}/shorts/{res['id']}"
+        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+    }
+    res = yt.videos().insert(part="snippet,status", body=body, media_body=MediaFileUpload(str(mp4), chunksize=-1, resumable=True, mimetype="video/mp4")).execute()
+    yt_host = ".".join(["youtube", "com"])
+    return f"https://{yt_host}/shorts/{res['id']}"
+
 def run():
-if WORK.exists():
-shutil.rmtree(WORK)
-WORK.mkdir(parents=True, exist_ok=True)
-topic = os.getenv("TOPIC", "The 1% Trading Rule")
-title, beats = get_script(topic)
-mwav, durs, words = asyncio.run(make_audio(beats))
-tot = dur_of(mwav)
-vraw = make_visuals(beats, durs)
-subs = make_subs(words)
-bgm = pick_bgm()
-fonts_dir = str((ROOT / "resource" / "fonts").resolve())
-prog = f"drawbox=x=0:y=1898:w='iw*(t/{max(tot,1):.2f})':h=22:color=0xFFD700@0.95:t=fill"
-if bgm:
-subprocess.run([
-"ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav), "-stream_loop", "-1", "-i", str(bgm),
-"-filter_complex",
-f"[0:v]ass={subs.name}:fontsdir={fonts_dir},{prog}[v];[2:a]volume=0.14[bg];[1:a][bg]amix=inputs=2:duration=first:normalize=0[a]",
-"-map", "[v]", "-map", "[a]",
+    if WORK.exists():
+        shutil.rmtree(WORK)
+    WORK.mkdir(parents=True, exist_ok=True)
+    topic = os.getenv("TOPIC", "The 1% Trading Rule")
+    title, beats = get_script(topic)
+    mwav, durs, words = make_audio(beats)
+    tot = dur_of(mwav)
+    vraw = make_visuals(beats, durs)
+    subs = make_subs(words)
+    bgm = pick_bgm()
+    fonts_dir = str((ROOT / "resource" / "fonts").resolve())
+    prog = f"drawbox=x=0:y=1898:w='iw*(t/{max(tot,1):.2f})':h=22:color=0xFFD700@0.95:t=fill"
+    if bgm:
+        subprocess.run([
+            "ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav), "-stream_loop", "-1", "-i", str(bgm),
+            "-filter_complex",
+            f"[0:v]ass={subs.name}:fontsdir={fonts_dir},{prog}[v];[2:a]volume=0.14[bg];[1:a][bg]amix=inputs=2:duration=first:normalize=0[a]",
+            "-map", "[v]", "-map", "[a]",
 "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
 "-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)
 ], cwd=str(WORK), check=True)
@@ -224,8 +197,8 @@ run()
 
 ### Ab Run Karein:
 1. Dono files (**`.github/workflows/omega_swarm.yml`** aur **`main.py`**) commit karein.
-2. **Actions -> OMEGA BEAST Auto-Publisher -> Run workflow** dabayein — is baar aapki video mein **30 Studio BGM Tracks (`MoneyPrinterTurbo`) + `TheBoldFont` (`Remotion`) + SFX & Motion Zoom (`ShortGPT`) + AI & Stock Visuals** sab ek saath merge ho kar YouTube par publish honge!
+2. **Actions -> OMEGA BEAST Auto-Publisher -> Run workflow** dabayein — is baar na Edge-TTS block hoga aur na koi syntax break hoga, aur aapki video **Studio Music + Deep Pitched Voice + Bold Font + AI & Stock Visuals** ke saath seedha YouTube par publish ho jayegi!
 
 <FollowUp>
-Dono files commit karke **Run workflow** chalayein aur naya YouTube Short link dekh kar batayein ke ab **Studio Music + Bold Font + Motion Cuts** kaisa laga!
+Dono files commit karke **Run workflow** chalayein aur naya YouTube Short link dekh kar batayein!
 </FollowUp>
