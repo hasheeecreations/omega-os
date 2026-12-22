@@ -23,6 +23,14 @@ on:
         description: "Used only with niche_mode=custom; enter any subject or niche"
         required: false
         type: string
+      max_bundles:
+        description: "Test one Long + five Shorts, or generate the full ten-bundle batch"
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "10"
       publish_timezone:
         description: "IANA timezone for the Tier-1 evening release window"
         required: true
@@ -50,8 +58,9 @@ env:
   OMEGA_LONG_MAX_SECONDS: "1320"
   OMEGA_RENDER_WORKERS: "4"
   OMEGA_FFMPEG_PRESET: "veryfast"
-  OLLAMA_MODEL: "qwen2.5:3b"
-  OLLAMA_BASE_URL: "http://127.0.0.1:11434"
+  OMEGA_MAX_BUNDLES: ${{ inputs.max_bundles || '10' }}
+  GROQ_MODEL: "openai/gpt-oss-120b"
+  GEMINI_MODEL: "gemini-3.8-flash"
   YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
   YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
   YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
@@ -67,6 +76,15 @@ jobs:
     name: Niche Director + Trend Radar + SEO Feedback
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
+      OMEGA_MAX_BUNDLES: ${{ inputs.max_bundles || '10' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -86,7 +104,7 @@ jobs:
             --custom-niche "$OMEGA_CUSTOM_NICHE"
           python -m omega_beast.factory_orchestrator plan \
             --output factory-plan/plan.json \
-            --count 10
+            --count "$OMEGA_MAX_BUNDLES"
       - name: Upload daily topic plan
         uses: actions/upload-artifact@v4
         with:
@@ -104,6 +122,7 @@ jobs:
   render-and-publish:
     name: "APEX worker ${{ matrix.job_index }} — 1 Long + 5 Shorts"
     needs: plan
+    if: ${{ matrix.job_index <= fromJSON(inputs.max_bundles || '10') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -127,30 +146,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Restore local Ollama model cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ollama/models
-          key: omega-apex-v4-ollama-qwen25-3b-${{ runner.os }}-v1
       - uses: actions/download-artifact@v4
         with:
           name: omega-apex-v4-topic-plan
           path: factory-plan
-      - name: Start local LLM, generate bundle and run all five audits
+      - name: Generate documentary using hosted Groq/Gemini APIs and run all five audits
         env:
           JOB_INDEX: ${{ matrix.job_index }}
         run: |
-          curl -fsSL https://ollama.com/install.sh | sh
-          sudo systemctl stop ollama.service 2>/dev/null || true
-          export OLLAMA_MODELS="$HOME/.ollama/models"
-          mkdir -p "$OLLAMA_MODELS"
-          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
-          for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
-          ollama pull "$OLLAMA_MODEL"
           python -m omega_beast.factory_orchestrator job \
             --job-index "$JOB_INDEX" \
             --plan factory-plan/plan.json \
@@ -172,6 +175,14 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
     steps:
       - uses: actions/checkout@v4
         with:
