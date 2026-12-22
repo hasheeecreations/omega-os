@@ -194,11 +194,3 @@ subprocess.run([
 link = upload_yt(OUTPUT, title)
 print("PUBLISHED TO YOUTUBE:", link)
 run()
-
-### Ab Run Karein:
-1. Dono files (**`.github/workflows/omega_swarm.yml`** aur **`main.py`**) commit karein.
-2. **Actions -> OMEGA BEAST Auto-Publisher -> Run workflow** dabayein — is baar na Edge-TTS block hoga aur na koi syntax break hoga, aur aapki video **Studio Music + Deep Pitched Voice + Bold Font + AI & Stock Visuals** ke saath seedha YouTube par publish ho jayegi!
-
-<FollowUp>
-Dono files commit karke **Run workflow** chalayein aur naya YouTube Short link dekh kar batayein!
-</FollowUp>
