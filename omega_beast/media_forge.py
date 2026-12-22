@@ -53,7 +53,7 @@ def _write_long_ass(words: list[dict[str, Any]], title: str, path: Path, width: 
         if end > start:
             lines.append(
                 f"Dialogue: 3,{_ass_time(start)},{_ass_time(end)},KeyPoint,,0,0,0,,"
-                + r"{\\fad(180,250)\\bord4\\shad2}" + _escape_ass(str(point).upper())
+                + r"{\fad(180,250)\bord4\shad2}" + _escape_ass(str(point).upper())
             )
     # Cinematic lower thirds: compact phrase chunks, timed from true WordBoundary events.
     for index in range(0, len(words), 6):
