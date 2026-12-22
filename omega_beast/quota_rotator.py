@@ -54,8 +54,11 @@ def load_profiles() -> list[CredentialProfile]:
             raise RuntimeError("Every token-pool profile must explicitly set approved=true and be authorized for its target channel.")
         if len(profiles) > 1:
             channel_ids = [profile.channel_id for profile in profiles]
+            project_ids = [profile.project_id for profile in profiles]
             if any(not value for value in channel_ids) or len(set(channel_ids)) != len(channel_ids):
                 raise RuntimeError("Multiple profiles must target distinct, explicitly identified channels; same-channel quota rotation is not supported.")
+            if len(set(project_ids)) != len(project_ids):
+                raise RuntimeError("Multiple profiles must use distinct declared Google Cloud projects; use one profile per project/channel target.")
         return profiles
 
     required = ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")
