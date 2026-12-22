@@ -160,7 +160,7 @@ jobs:
   finalize-memory:
     name: Persist published-topic memory
     needs: [plan, render-and-publish]
-    if: always() && needs.plan.result == 'success'
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -180,6 +180,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install Python dependencies for topic-memory finalizer
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
       - name: Download successful matrix results
         uses: actions/download-artifact@v4
         with:

@@ -49,13 +49,38 @@ class HostedLLMTests(unittest.TestCase):
         self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["responseMimeType"], "application/json")
 
     def test_429_uses_bounded_exponential_retry(self):
-        response = FakeResponse(status_code=429)
+        response = FakeResponse(status_code=429, headers={"Retry-After": "1"})
         with patch("omega_beast.llm.time.sleep") as sleep, \
              self.assertRaises(llm.ProviderRateLimit):
-            llm._post_with_backoff(lambda: response, "test-provider", attempts=3)
-        self.assertEqual(sleep.call_count, 2)
+            llm._post_with_backoff(lambda: response, "test-provider", attempts=4)
+        self.assertEqual(sleep.call_count, 3)
 
-    def test_g4f_runs_only_when_both_hosted_keys_hit_rate_limits(self):
+    def test_503_retries_then_raises_provider_unavailable_with_diagnostics(self):
+        response = FakeResponse(
+            status_code=503,
+            payload={"error": {"message": "temporarily overloaded"}},
+            headers={"x-request-id": "req-123"},
+        )
+        response.text = '{"error":{"message":"temporarily overloaded"}}'
+        with patch("omega_beast.llm.time.sleep") as sleep, \
+             self.assertRaises(llm.ProviderUnavailable) as raised:
+            llm._post_with_backoff(lambda: response, "Gemini", attempts=4)
+        self.assertEqual(sleep.call_count, 3)
+        self.assertIn("HTTP 503", str(raised.exception))
+        self.assertIn("req-123", str(raised.exception))
+        self.assertIn("temporarily overloaded", str(raised.exception))
+
+    def test_g4f_falls_back_for_mixed_groq_429_and_gemini_503(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"}, clear=False), \
+             patch("omega_beast.llm._groq", side_effect=llm.ProviderRateLimit("Groq HTTP 429")), \
+             patch("omega_beast.llm._gemini", side_effect=llm.ProviderUnavailable("Gemini HTTP 503")), \
+             patch("omega_beast.llm._g4f", return_value={"fallback": True}) as fallback:
+            result, provider = llm.generate_json("return JSON")
+        self.assertEqual(result, {"fallback": True})
+        self.assertEqual(provider, "g4f-keyless")
+        fallback.assert_called_once()
+
+    def test_g4f_runs_when_both_hosted_keys_hit_rate_limits(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"}, clear=False), \
              patch("omega_beast.llm._groq", side_effect=llm.ProviderRateLimit("429")), \
              patch("omega_beast.llm._gemini", side_effect=llm.ProviderRateLimit("429")), \
@@ -65,10 +90,10 @@ class HostedLLMTests(unittest.TestCase):
         self.assertEqual(provider, "g4f-keyless")
         fallback.assert_called_once()
 
-    def test_g4f_is_not_used_for_non_rate_limit_errors(self):
+    def test_g4f_is_not_used_for_nontransient_errors(self):
         with patch.dict(os.environ, {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"}, clear=False), \
-             patch("omega_beast.llm._groq", side_effect=RuntimeError("invalid API key")), \
-             patch("omega_beast.llm._gemini", side_effect=RuntimeError("permission denied")), \
+             patch("omega_beast.llm._groq", side_effect=llm.ProviderRequestError("HTTP 401 invalid API key")), \
+             patch("omega_beast.llm._gemini", side_effect=llm.ProviderRequestError("HTTP 403 permission denied")), \
              patch("omega_beast.llm._g4f") as fallback:
             with self.assertRaises(RuntimeError):
                 llm.generate_json("return JSON")
@@ -102,6 +127,15 @@ class WorkflowSafetyTests(unittest.TestCase):
         ):
             self.assertGreaterEqual(source.count(f"secrets.{name}"), 3, name)
         self.assertNotIn("YOUTUBE_TOKEN_POOL_JSON", source)
+
+    def test_memory_finalizer_installs_runtime_dependencies_and_always_runs(self):
+        root = Path(__file__).resolve().parents[1]
+        source = (root / ".github" / "workflows" / "omega_beast_factory.yml").read_text(encoding="utf-8")
+        self.assertIn("if: always()", source)
+        self.assertIn("Persist published-topic memory", source)
+        finalizer = source.split("  finalize-memory:", 1)[1]
+        self.assertIn("pip install -r requirements.txt", finalizer)
+        self.assertIn("GH_PUSH_TOKEN: ${{ secrets.OMEGA_PAT }}", finalizer)
 
 
 if __name__ == "__main__":
