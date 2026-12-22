@@ -286,7 +286,7 @@ def _as_video_script(documentary):
 
 def finalize_results(results_dir: Path, history_file: Path) -> Path:
     results: list[dict[str, Any]] = []
-    for path in sorted(results_dir.glob("*.json")):
+    for path in sorted(results_dir.rglob("factory_result.json")):
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(value, dict) and value.get("topic"):
@@ -295,6 +295,8 @@ def finalize_results(results_dir: Path, history_file: Path) -> Path:
             LOG.warning("Skipping malformed result artifact: %s", path)
     records = []
     for item in results:
+        if not item.get("long_video_id") and item.get("status") not in {"rendered"}:
+            continue
         records.append({
             "topic": item["topic"],
             "long_video_id": item.get("long_video_id"),
