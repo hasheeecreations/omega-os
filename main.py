@@ -170,11 +170,12 @@ def run():
     fonts_dir = str((ROOT / "resource" / "fonts").resolve())
     prog = f"drawbox=x=0:y=1898:w='iw*(t/{max(tot,1):.2f})':h=22:color=0xFFD700@0.95:t=fill"
     cmd = ["ffmpeg", "-y", "-i", str(vraw), "-i", str(mwav)]
-    if bgm:
+       if bgm:
         cmd += ["-stream_loop", "-1", "-i", str(bgm), "-filter_complex", f"[0:v]ass={subs.name}:fontsdir={fonts_dir},{prog}[v];[2:a]volume=0.14[bg];[1:a][bg]amix=inputs=2:duration=first:normalize=0[a]", "-map", "[v]", "-map", "[a]"]
     else:
         cmd += ["-filter_complex", f"[0:v]ass={subs.name},{prog}[v]", "-map", "[v]", "-map", "1:a"]
-cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)]
-subprocess.run(cmd, cwd=str(WORK), check=True)
-print("PUBLISHED TO YOUTUBE:", upload_yt(OUTPUT, title))
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-shortest", str(OUTPUT)]
+    subprocess.run(cmd, cwd=str(WORK), check=True)
+    print("PUBLISHED TO YOUTUBE:", upload_yt(OUTPUT, title))
+
 run()
