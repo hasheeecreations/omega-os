@@ -90,7 +90,8 @@ class WorkflowSafetyTests(unittest.TestCase):
         source = (root / ".github" / "workflows" / "omega_beast_factory.yml").read_text(encoding="utf-8")
         self.assertIn('default: "1"', source)
         self.assertIn('          - "10"', source)
-        self.assertIn("fromJSON(inputs.max_bundles || '10')", source)
+        self.assertIn("fromJSON(needs.plan.outputs.job_indices)", source)
+        self.assertIn("Build worker matrix from the selected bundle count", source)
 
     def test_each_factory_job_receives_exact_seven_repository_secrets(self):
         root = Path(__file__).resolve().parents[1]
