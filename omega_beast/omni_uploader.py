@@ -67,7 +67,7 @@ def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at
     description = str(metadata["description"])
     hashtags = [str(tag) for tag in metadata.get("hashtags", []) if str(tag).startswith("#")]
     if hashtags:
-        description = (description + "\\n\\n" + " ".join(hashtags))[:5000]
+        description = (description + "\n\n" + " ".join(hashtags))[:5000]
     body = {
         "snippet": {
             "title": str(metadata["title"])[:100],
