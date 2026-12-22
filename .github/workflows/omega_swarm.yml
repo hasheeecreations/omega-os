@@ -17,7 +17,26 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - run: pip install -r requirements.txt
+      - run: pip install edge-tts requests google-auth google-auth-oauthlib google-api-python-client
+      - name: Pull Pro Assets from MoneyPrinterTurbo, ShortGPT & Remotion
+        run: |
+          mkdir -p resource/songs resource/fonts resource/sfx
+          git clone --depth 1 --filter=blob:none --sparse https://github.com mpt_tmp
+          cd mpt_tmp && git sparse-checkout set resource && cd ..
+          cp -rn mpt_tmp/resource/songs/* ./resource/songs/ 2>/dev/null || true
+          cp -rn mpt_tmp/resource/fonts/* ./resource/fonts/ 2>/dev/null || true
+          rm -rf mpt_tmp
+
+          git clone --depth 1 --filter=blob:none --sparse https://github.com sgpt_tmp
+          cd sgpt_tmp && git sparse-checkout set fonts public && cd ..
+          cp -rn sgpt_tmp/fonts/* ./resource/fonts/ 2>/dev/null || true
+          cp -rn sgpt_tmp/public/* ./resource/sfx/ 2>/dev/null || true
+          rm -rf sgpt_tmp
+
+          git clone --depth 1 --filter=blob:none --sparse https://github.com rem_tmp
+          cd rem_tmp && git sparse-checkout set public && cd ..
+          cp -rn rem_tmp/public/*.ttf ./resource/fonts/ 2>/dev/null || true
+          rm -rf rem_tmp
       - env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
@@ -25,22 +44,4 @@ jobs:
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           TOPIC: ${{ github.event.inputs.topic || 'The 1% Trading Rule' }}
-        run: |
-          if [ -f "main.py" ]; then
-            python main.py
-          else
-            python -c "import os, asyncio; from app import render_and_publish; print('PUBLISHED:', asyncio.run(render_and_publish({'title': os.environ.get('TOPIC', 'The 1% Trading Rule') + ' #shorts'})))"
-          fi
-      - name: Fetch MoneyPrinterTurbo Songs & Fonts
-        run: |
-          git clone --depth 1 --filter=blob:none --sparse https://github.com mpt_tmp
-          cd mpt_tmp && git sparse-checkout set resource && cd ..
-          mv mpt_tmp/resource ./resource
-          rm -rf mpt_tmp
-      - name: Fetch MoneyPrinterTurbo Media & Services
-        run: |
-          git clone --depth 1 --filter=blob:none --sparse https://github.com mpt_tmp
-          cd mpt_tmp && git sparse-checkout set resource app/services && cd ..
-          mv mpt_tmp/resource ./resource
-          mkdir -p mpt_services && mv mpt_tmp/app/services/* ./mpt_services/
-          rm -rf mpt_tmp
+        run: python main.py
