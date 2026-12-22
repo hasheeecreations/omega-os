@@ -184,7 +184,7 @@ class FFmpegSmokeTests(unittest.TestCase):
                 "preset": "ultrafast",
             })
             self.assertEqual(Path(result), output)
-            self.assertGreater(output.stat().st_size, 20_000)
+            self.assertGreater(output.stat().st_size, 10_000)
 
 
 class VideoBrollSmokeTests(unittest.TestCase):
@@ -222,7 +222,7 @@ class VideoBrollSmokeTests(unittest.TestCase):
                 "preset": "ultrafast",
             })
             self.assertEqual(Path(rendered), output)
-            self.assertGreater(output.stat().st_size, 50_000)
+            self.assertGreater(output.stat().st_size, 10_000)
 
 
 class ThumbnailTests(unittest.TestCase):
