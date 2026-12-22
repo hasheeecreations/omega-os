@@ -28,7 +28,7 @@ class VideoEditor(MediaForge):
     def render_short(self, title: str, visual_query: str, audio: AudioResult,
                      output: Path) -> tuple[Path, list[dict]]:
         silent_video = self.work_dir / f"{output.stem}-silent.mp4"
-        self.render_short_visual(
+        _, credits = self.render_short_visual(
             title=title,
             visual_query=visual_query,
             duration=audio.duration,
@@ -41,4 +41,4 @@ class VideoEditor(MediaForge):
             duration=audio.duration,
             output=output,
         )
-        return final, []
+        return final, credits
