@@ -1,0 +1,122 @@
+version: 1
+rotation_order:
+  - tech_ai
+  - finance_wealth
+  - dark_psychology
+  - history_mysteries
+  - space_science
+  - true_crime
+
+defaults:
+  region: US
+  voice: en-US-AndrewNeural
+  long_rate: "+10%"
+  short_rate: "+12%"
+  max_scene_seconds: 3.0
+  color_grade:
+    contrast: 1.08
+    saturation: 1.12
+    brightness: -0.01
+    gamma: 1.0
+  music:
+    mood: ambient
+    base_hz: 55
+    harmonic_hz: 82.41
+    noise_level: 0.012
+  subreddits: [technology, business, science, todayilearned]
+  trend_seeds: [explained, latest developments, how it works]
+  youtube_seeds: [documentary, deep dive, explained]
+  content_rules:
+    - Do not invent statistics, studies, quotations, sources, or events.
+    - Distinguish verified facts, analysis, speculation, and uncertainty.
+
+profiles:
+  tech_ai:
+    label: Technology & AI
+    description: AI, consumer technology, software, chips, robotics and digital infrastructure.
+    google_trends_category: 13
+    subreddits: [technology, artificial, MachineLearning, LocalLLaMA, gadgets, cybersecurity]
+    trend_seeds: [artificial intelligence, AI agents, semiconductor chips, robotics, cybersecurity, open source software]
+    youtube_seeds: [AI tools, technology explained, software engineering, future technology]
+    voice: en-US-AndrewNeural
+    long_rate: "+10%"
+    short_rate: "+13%"
+    color_grade: {contrast: 1.10, saturation: 1.25, brightness: -0.01, gamma: 1.02}
+    music: {mood: cyberpunk, base_hz: 72, harmonic_hz: 110, noise_level: 0.007}
+  finance_wealth:
+    label: Finance & Wealth
+    description: Personal finance, investing education, markets, business models and economic history.
+    google_trends_category: 7
+    subreddits: [personalfinance, investing, stocks, SecurityAnalysis, financialindependence, Entrepreneur]
+    trend_seeds: [personal finance, investing, stock market, compound interest, business strategy, economy]
+    youtube_seeds: [finance explained, investing basics, wealth building, business case study]
+    voice: en-US-AndrewNeural
+    long_rate: "+11%"
+    short_rate: "+14%"
+    color_grade: {contrast: 1.12, saturation: 1.18, brightness: 0.00, gamma: 1.02}
+    music: {mood: corporate, base_hz: 110, harmonic_hz: 164.81, noise_level: 0.004}
+  dark_psychology:
+    label: Dark Psychology
+    description: Psychology, cognitive biases, persuasion, social behavior and manipulation awareness.
+    google_trends_category: 122
+    subreddits: [psychology, cognitivepsychology, socialskills, behavior, philosophy, selfimprovement]
+    trend_seeds: [psychology, cognitive bias, persuasion, social behavior, behavioral science, decision making]
+    youtube_seeds: [psychology explained, human behavior, cognitive biases, social psychology]
+    voice: en-US-ChristopherNeural
+    long_rate: "+6%"
+    short_rate: "+9%"
+    color_grade: {contrast: 1.16, saturation: 0.88, brightness: -0.025, gamma: 0.96}
+    music: {mood: dark, base_hz: 48, harmonic_hz: 73.42, noise_level: 0.018}
+  history_mysteries:
+    label: History & Mysteries
+    description: Historical investigations, archaeology, unresolved mysteries and source-based storytelling.
+    google_trends_category: 20
+    subreddits: [history, AskHistorians, archaeology, UnresolvedMysteries, ancienthistory, artifacts]
+    trend_seeds: [ancient history, archaeology discovery, historical mystery, lost civilization, historical documents]
+    youtube_seeds: [history documentary, ancient mysteries, archaeology explained, historical investigation]
+    voice: en-US-ChristopherNeural
+    long_rate: "+7%"
+    short_rate: "+10%"
+    color_grade: {contrast: 1.14, saturation: 0.92, brightness: -0.02, gamma: 0.98}
+    music: {mood: cinematic_dark, base_hz: 52, harmonic_hz: 65.41, noise_level: 0.014}
+  space_science:
+    label: Space & Science
+    description: Astronomy, spaceflight, physics, biology, climate and scientific discoveries.
+    google_trends_category: 174
+    subreddits: [space, astronomy, physics, askscience, science, spaceflight]
+    trend_seeds: [NASA, astronomy, space exploration, physics discovery, scientific research, exoplanets]
+    youtube_seeds: [space documentary, science explained, astronomy news, physics explained]
+    voice: en-US-BrianNeural
+    long_rate: "+8%"
+    short_rate: "+11%"
+    color_grade: {contrast: 1.10, saturation: 1.20, brightness: -0.005, gamma: 1.02}
+    music: {mood: cosmic, base_hz: 65.41, harmonic_hz: 98, noise_level: 0.009}
+  true_crime:
+    label: True Crime (Victim-Centered)
+    description: Evidence-led, non-graphic criminal justice and investigative storytelling.
+    google_trends_category: 25
+    subreddits: [TrueCrime, UnresolvedMysteries, documentaries, law, legaladviceofftopic, journalism]
+    trend_seeds: [criminal justice, forensic science, court case, investigative journalism, cold case]
+    youtube_seeds: [true crime documentary, forensic science explained, criminal justice]
+    voice: en-US-ChristopherNeural
+    long_rate: "+6%"
+    short_rate: "+9%"
+    color_grade: {contrast: 1.16, saturation: 0.82, brightness: -0.035, gamma: 0.95}
+    music: {mood: cinematic_dark, base_hz: 46, harmonic_hz: 69.3, noise_level: 0.016}
+    content_rules:
+      - Use victim-centered, non-graphic, evidence-led framing.
+      - Do not describe attack sequences, entry points, tactical positioning, weapon specifications, or operational details.
+      - Do not speculate about perpetrators' inner thoughts or emotions.
+      - Do not sensationalize victims, minors, or unverified allegations.
+      - Clearly distinguish allegations, court findings, and confirmed facts.
+  custom:
+    label: Custom Niche
+    description: A user-defined topic area with general-purpose research and storytelling settings.
+    subreddits: [AskReddit, todayilearned, explainlikeimfive, documentaries, science, technology]
+    trend_seeds: []
+    youtube_seeds: []
+    voice: en-US-AndrewNeural
+    long_rate: "+10%"
+    short_rate: "+12%"
+    color_grade: {contrast: 1.08, saturation: 1.12, brightness: -0.01, gamma: 1.0}
+    music: {mood: ambient, base_hz: 55, harmonic_hz: 82.41, noise_level: 0.012}
