@@ -86,6 +86,8 @@ def profile_for_job(job_index: int, profiles: list[CredentialProfile] | None = N
 
 
 def raise_if_quota_exceeded(error: Exception) -> None:
+    if isinstance(error, QuotaDeferred):
+        raise error
     text = str(error).lower()
     if "quotaexceeded" in text or "quota exceeded" in text or "daily limit" in text:
         raise QuotaDeferred(
