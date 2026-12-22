@@ -145,6 +145,16 @@ class HostedLLMTests(unittest.TestCase):
         self.assertEqual(provider, "g4f-keyless")
         fallback.assert_called_once()
 
+    def test_generate_json_can_prefer_gemini_for_quality_retry(self):
+        with patch.dict(os.environ, {"GROQ_API_KEY": "g", "GEMINI_API_KEY": "m"}, clear=False), \
+             patch("omega_beast.llm._gemini", return_value={"provider": "gemini"}) as gemini, \
+             patch("omega_beast.llm._groq") as groq:
+            result, provider = llm.generate_json("return JSON", prefer_secondary=True)
+        self.assertEqual(result, {"provider": "gemini"})
+        self.assertEqual(provider, "gemini")
+        gemini.assert_called_once()
+        groq.assert_not_called()
+
 
 class WorkflowSafetyTests(unittest.TestCase):
     def test_no_github_workflow_installs_or_starts_ollama(self):
@@ -163,6 +173,8 @@ class WorkflowSafetyTests(unittest.TestCase):
         self.assertIn('          - "10"', source)
         self.assertIn("fromJSON(needs.plan.outputs.job_indices)", source)
         self.assertIn("Build worker matrix from the selected bundle count", source)
+        self.assertIn("max-parallel: 1", source)
+        self.assertIn('OMEGA_MAX_LONG_WORDS: "3700"', source)
 
     def test_each_factory_job_receives_exact_seven_repository_secrets(self):
         root = Path(__file__).resolve().parents[1]

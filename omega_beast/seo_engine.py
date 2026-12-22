@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from .script_engine import VideoScript
+from .utils import sanitize_youtube_text
 
 
 def build_metadata(script: VideoScript, attribution: list[dict], video_format: str, trend_source: str = "") -> dict:
     hashtags = script.hashtags[:8]
     if video_format == "short" and "#shorts" not in [x.lower() for x in hashtags]:
         hashtags.insert(0, "#Shorts")
-    title = script.title.strip()[:95]
+    title = sanitize_youtube_text(script.title, 95)
     if video_format == "short" and "#shorts" not in title.lower() and len(title) < 87:
         title = f"{title} #Shorts"
     description = (
@@ -33,12 +34,12 @@ def build_metadata(script: VideoScript, attribution: list[dict], video_format: s
         description += "\n\nMEDIA CREDITS\n" + "\n".join(dict.fromkeys(credits))
     if trend_source:
         description += f"\n\nTopic signal: {trend_source}"
-    description = description[:4900]
+    description = sanitize_youtube_text(description, 4900)
     tags = list(dict.fromkeys([script.topic, *script.tags, *[x.lstrip("#") for x in hashtags]]))[:25]
     return {
         "title": title,
         "description": description,
         "tags": tags,
-        "pinned_comment": script.pinned_comment[:900],
+        "pinned_comment": sanitize_youtube_text(script.pinned_comment, 900),
         "hashtags": hashtags,
     }

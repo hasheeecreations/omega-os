@@ -10,6 +10,7 @@ from typing import Any
 import requests
 
 from .quota_rotator import CredentialProfile, profile_for_job, raise_if_quota_exceeded
+from .utils import sanitize_youtube_text
 
 LOG = logging.getLogger("omega_beast.omni_uploader")
 
@@ -62,7 +63,7 @@ def _safe_tags(values: list[Any], max_chars: int = 500) -> list[str]:
     result: list[str] = []
     used = 0
     for value in values:
-        tag = str(value).strip()[:60]
+        tag = sanitize_youtube_text(value, 60)
         if not tag:
             continue
         cost = len(tag) + (1 if result else 0)
@@ -77,14 +78,23 @@ def _safe_tags(values: list[Any], max_chars: int = 500) -> list[str]:
 
 def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at: str) -> str:
     from googleapiclient.http import MediaFileUpload
-    description = str(metadata["description"])
-    hashtags = [str(tag) for tag in metadata.get("hashtags", []) if str(tag).startswith("#")]
+    if not video_path.is_file() or video_path.stat().st_size < 1024:
+        raise FileNotFoundError(f"Video file is missing or too small for upload: {video_path}")
+    description = sanitize_youtube_text(metadata.get("description", ""), 5000)
+    hashtags = [
+        sanitize_youtube_text(tag, 60)
+        for tag in metadata.get("hashtags", [])
+        if str(tag).startswith("#")
+    ]
     if hashtags:
-        description = (description + "\n\n" + " ".join(hashtags))[:5000]
+        description = sanitize_youtube_text(description + "\n\n" + " ".join(hashtags), 5000)
+    title = sanitize_youtube_text(metadata.get("title", "OMEGA documentary"), 100)
+    if not title:
+        raise ValueError("YouTube video title is empty after sanitization")
     body = {
         "snippet": {
-            "title": str(metadata["title"])[:100],
-            "description": description[:5000],
+            "title": title,
+            "description": description,
             "tags": _safe_tags(metadata.get("tags", [])),
             "categoryId": os.getenv("YT_CATEGORY_ID", "27"),
         },
@@ -121,7 +131,10 @@ def _create_playlist(youtube, title: str, description: str) -> tuple[str, str]:
     request = youtube.playlists().insert(
         part="snippet,status",
         body={
-            "snippet": {"title": title[:150], "description": description[:5000]},
+            "snippet": {
+                "title": sanitize_youtube_text(title, 150),
+                "description": sanitize_youtube_text(description, 5000),
+            },
             "status": {"privacyStatus": "public"},
         },
     )
@@ -145,7 +158,7 @@ def _post_parent_comment(youtube, video_id: str, text: str) -> None:
         body={
             "snippet": {
                 "videoId": video_id,
-                "topLevelComment": {"snippet": {"textOriginal": text[:9000]}},
+                "topLevelComment": {"snippet": {"textOriginal": sanitize_youtube_text(text, 9000)}},
             }
         },
     ))
@@ -260,11 +273,12 @@ def publish_parent_and_shorts(job_index: int, long_video: Path, long_metadata: d
     short_ids: list[str] = []
     for index, (item, publish_at) in enumerate(zip(short_items, short_publish_times), start=1):
         short_meta = dict(item["metadata"])
-        short_meta["description"] = (
+        short_meta["description"] = sanitize_youtube_text(
             f"FULL 20-MINUTE DOCUMENTARY: {parent_url}\n"
             f"SERIES PLAYLIST: {playlist_url}\n\n"
-            + str(short_meta.get("description", ""))
-        )[:4900]
+            + str(short_meta.get("description", "")),
+            4900,
+        )
         short_meta["title"] = (str(short_meta["title"])[:88] + " #Shorts")[:100]
         short_meta["tags"] = list(dict.fromkeys(
             list(short_meta.get("tags", [])) + ["Shorts", "documentary", "full documentary"]

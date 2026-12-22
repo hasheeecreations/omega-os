@@ -274,12 +274,14 @@ def _g4f(prompt: str) -> dict[str, Any]:
     return extract_json(str(content))
 
 
-def generate_json(prompt: str) -> tuple[dict[str, Any] | None, str]:
-    """Groq -> Gemini direct REST; g4f activates only after both hosted APIs have transient failures."""
+def generate_json(prompt: str, *, prefer_secondary: bool = False) -> tuple[dict[str, Any] | None, str]:
+    """Groq -> Gemini direct REST; optionally try Gemini first on content-quality retries."""
     configured = [
         ("groq", bool(os.environ.get("GROQ_API_KEY", "").strip()), _groq),
         ("gemini", bool(os.environ.get("GEMINI_API_KEY", "").strip()), _gemini),
     ]
+    if prefer_secondary:
+        configured.reverse()
     if not any(item[1] for item in configured):
         raise RuntimeError("Set GROQ_API_KEY and/or GEMINI_API_KEY; local LLM downloads are disabled.")
 

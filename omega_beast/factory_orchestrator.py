@@ -126,7 +126,8 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
         niche=settings.niche,
         research_headlines=research,
         chapter_count=int(os.getenv("OMEGA_CHAPTER_COUNT", "10")),
-        minimum_words=int(os.getenv("OMEGA_MIN_LONG_WORDS", "3000")),
+        minimum_words=int(os.getenv("OMEGA_MIN_LONG_WORDS", "3400")),
+        maximum_words=int(os.getenv("OMEGA_MAX_LONG_WORDS", "3700")),
     )
     script_path = work_dir / "documentary_script.json"
     save_documentary(documentary, script_path)

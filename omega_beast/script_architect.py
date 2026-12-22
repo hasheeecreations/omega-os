@@ -65,14 +65,51 @@ def _safe_title(topic: str, raw: dict[str, Any]) -> str:
     return value[:96]
 
 
-def _json_call(prompt: str, stage: str) -> tuple[dict[str, Any], str]:
-    data, provider = generate_json(prompt)
+def _json_call(prompt: str, stage: str, *, prefer_secondary: bool = False) -> tuple[dict[str, Any], str]:
+    data, provider = generate_json(prompt, prefer_secondary=prefer_secondary)
     if not isinstance(data, dict):
         raise RuntimeError(
             f"No usable LLM response for {stage}. Configure GROQ_API_KEY and/or GEMINI_API_KEY; g4f is a last-resort keyless fallback. "
             "The documentary pipeline refuses to publish generic filler as researched long-form content."
         )
     return data, provider
+
+
+CHAPTER_MIN_WORDS = 340
+CHAPTER_MAX_WORDS = 370
+CHAPTER_GENERATION_ATTEMPTS = 3
+
+
+def _generate_chapter_with_length(prompt: str, chapter_index: int) -> tuple[dict[str, Any], str, str]:
+    """Generate a chapter within the strict narration budget, alternating provider priority."""
+    last_word_count = 0
+    for attempt in range(CHAPTER_GENERATION_ATTEMPTS):
+        attempt_prompt = prompt
+        if attempt:
+            attempt_prompt += (
+                f"\nYour previous response contained {last_word_count} words and did not meet the required length. "
+                f"Rewrite it with strictly {CHAPTER_MIN_WORDS}-{CHAPTER_MAX_WORDS} spoken words. "
+                "Count the narration words carefully. Do not return an outline, notes, or explanations."
+            )
+        data, provider = _json_call(
+            attempt_prompt,
+            f"chapter {chapter_index} length attempt {attempt + 1}",
+            prefer_secondary=(attempt % 2 == 1),
+        )
+        narration = re.sub(r"\s+", " ", str(data.get("narration", ""))).strip()
+        last_word_count = _word_count(narration)
+        if CHAPTER_MIN_WORDS <= last_word_count <= CHAPTER_MAX_WORDS:
+            return data, provider, narration
+        LOG.warning(
+            "Chapter %d response had %d words (required %d-%d); retrying with %s provider priority",
+            chapter_index, last_word_count, CHAPTER_MIN_WORDS, CHAPTER_MAX_WORDS,
+            "secondary" if attempt % 2 == 1 else "primary",
+        )
+    raise RuntimeError(
+        f"Chapter {chapter_index} remained outside the strict {CHAPTER_MIN_WORDS}-"
+        f"{CHAPTER_MAX_WORDS}-word target after {CHAPTER_GENERATION_ATTEMPTS} attempts "
+        f"(last response: {last_word_count} words). Refusing to publish a mismatched script."
+    )
 
 
 def _hook_candidates(topic: str, outline: list[str], source_headlines: list[str]) -> tuple[str, list[str], str]:
@@ -228,9 +265,12 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
 
 
 def generate_documentary(topic: str, niche: str, research_headlines: list[dict[str, str]] | None = None,
-                         chapter_count: int = 10, minimum_words: int = 3400) -> DocumentaryScript:
+                         chapter_count: int = 10, minimum_words: int = 3400,
+                         maximum_words: int = 3700) -> DocumentaryScript:
     if not 10 <= chapter_count <= 12:
         raise ValueError("A documentary must contain 10-12 chapters")
+    if minimum_words < chapter_count * CHAPTER_MIN_WORDS or maximum_words > chapter_count * CHAPTER_MAX_WORDS or maximum_words < minimum_words:
+        raise ValueError("Documentary word limits must fit the per-chapter 340-370 word budget")
     research_headlines = research_headlines or []
     headline_lines = [
         f"{item.get('title', '')}: {item.get('snippet', '')}".strip()
@@ -255,21 +295,21 @@ Do not invent breaking-news facts or use fake statistics."""
     providers = [provider, hook_provider]
     for index, chapter_title in enumerate(chapter_titles, start=1):
         prompt = _chapter_prompt(topic, niche, chapter_title, index, len(chapter_titles), previous_summary, research_context)
-        data, chapter_provider = _json_call(prompt, f"chapter {index}")
-        narration = re.sub(r"\s+", " ", str(data.get("narration", ""))).strip()
-        if _word_count(narration) < 340:
-            retry_prompt = prompt + "\nThe previous attempt was too short. Ensure the narration contains at least 340 words and no more than 370 words."
-            data, chapter_provider = _json_call(retry_prompt, f"chapter {index} length retry")
-            narration = re.sub(r"\s+", " ", str(data.get("narration", ""))).strip()
-        word_total = _word_count(narration)
-        if word_total < 300:
-            raise RuntimeError(f"Chapter {index} is too short ({word_total} words); refusing to pad with filler")
+        data, chapter_provider, narration = _generate_chapter_with_length(prompt, index)
         if index == 1:
             body_sentences = _sentences(narration)
             hook_sentences = _sentences(chosen_hook)
             if len(hook_sentences) >= 2 and len(body_sentences) >= 2:
-                # Keep the selected two-sentence hook as the exact spoken cold open.
-                narration = " ".join(hook_sentences[:2] + body_sentences[2:])
+                # Keep the selected cold open only when it preserves the strict chapter word budget.
+                candidate_narration = " ".join(hook_sentences[:2] + body_sentences[2:])
+                candidate_words = _word_count(candidate_narration)
+                if CHAPTER_MIN_WORDS <= candidate_words <= CHAPTER_MAX_WORDS:
+                    narration = candidate_narration
+                else:
+                    LOG.warning(
+                        "Selected cold open would move chapter 1 outside %d-%d words; keeping the validated model opening",
+                        CHAPTER_MIN_WORDS, CHAPTER_MAX_WORDS,
+                    )
         chapter = {
             "title": chapter_title,
             "narration": narration,
@@ -283,10 +323,10 @@ Do not invent breaking-news facts or use fake statistics."""
         LOG.info("Generated chapter %d/%d (%d words)", index, len(chapter_titles), chapter["word_count"])
 
     total_words = sum(chapter["word_count"] for chapter in chapters)
-    if total_words < minimum_words:
+    if not minimum_words <= total_words <= maximum_words:
         raise RuntimeError(
-            f"Documentary contains {total_words} words; at least {minimum_words} are required. "
-            "Increase the LLM output budget or try another free-tier/local model."
+            f"Documentary contains {total_words} words; required range is "
+            f"{minimum_words}-{maximum_words}. Refusing to render an off-spec 18-22 minute script."
         )
     micro_chapters = split_micro_chapters(chapters)
     if not 15 <= len(micro_chapters) <= 30:

@@ -16,7 +16,7 @@ from omega_beast.script_architect import split_micro_chapters, extract_short_mom
 from omega_beast.thumbnail_engine import build_thumbnail, build_thumbnail_variants
 from omega_beast.visual_engine import create_fallback_image
 from omega_beast.media_forge import _render_chapter_worker, _write_long_ass
-from omega_beast.utils import run_command, media_duration
+from omega_beast.utils import run_command, media_duration, sanitize_youtube_text
 
 
 def _make_chapters(count=10):
@@ -156,6 +156,14 @@ class QuotaSafetyTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 load_profiles()
 
+    def test_youtube_text_strips_null_and_control_characters_and_respects_limit(self):
+        value = "Hello\x00World\x07\nNew line"
+        cleaned = sanitize_youtube_text(value, 16)
+        self.assertNotIn("\x00", cleaned)
+        self.assertNotIn("\x07", cleaned)
+        self.assertIn("\n", cleaned)
+        self.assertLessEqual(len(cleaned), 16)
+
 
 class FFmpegSmokeTests(unittest.TestCase):
     def test_micro_chapter_ffmpeg_filtergraph_renders(self):
@@ -186,6 +194,37 @@ class FFmpegSmokeTests(unittest.TestCase):
             self.assertEqual(Path(result), output)
             self.assertGreater(output.stat().st_size, 2_000)
             self.assertGreaterEqual(media_duration(output), 0.75)
+
+    def test_run_command_error_includes_complete_stdout_and_stderr(self):
+        import subprocess
+        from types import SimpleNamespace
+        with patch("omega_beast.utils.subprocess.run", return_value=SimpleNamespace(
+            returncode=1, stdout="complete stdout", stderr="complete ffmpeg diagnostic"
+        )), self.assertRaises(RuntimeError) as raised:
+            run_command(["ffmpeg", "-bad"])
+        self.assertIn("complete stdout", str(raised.exception))
+        self.assertIn("complete ffmpeg diagnostic", str(raised.exception))
+
+    def test_run_command_timeout_includes_ffmpeg_stderr(self):
+        import subprocess
+        timeout = subprocess.TimeoutExpired(["ffmpeg"], 3, output="partial stdout", stderr="filtergraph failed")
+        with patch("omega_beast.utils.subprocess.run", side_effect=timeout), \
+             self.assertRaises(RuntimeError) as raised:
+            run_command(["ffmpeg", "-i", "input.mp4"], timeout=3)
+        self.assertIn("filtergraph failed", str(raised.exception))
+        self.assertIn("partial stdout", str(raised.exception))
+
+    def test_media_duration_reports_full_ffprobe_stderr(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "bad.mp4"
+            media.write_bytes(b"not media")
+            with patch("omega_beast.utils.subprocess.run", return_value=SimpleNamespace(
+                returncode=1, stdout="", stderr="ffprobe: invalid data at byte 14"
+            )), self.assertRaises(RuntimeError) as raised:
+                media_duration(media)
+        self.assertIn("invalid data at byte 14", str(raised.exception))
+
 
 
 class VideoBrollSmokeTests(unittest.TestCase):

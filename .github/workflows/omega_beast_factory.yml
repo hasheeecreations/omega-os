@@ -39,6 +39,7 @@ env:
   OMEGA_SHORT_VOICE_RATE: "+10%"
   OMEGA_CHAPTER_COUNT: "10"
   OMEGA_MIN_LONG_WORDS: "3400"
+  OMEGA_MAX_LONG_WORDS: "3700"
   OMEGA_RENDER_WORKERS: "4"
   GROQ_MODEL: "openai/gpt-oss-120b"
   GEMINI_MODEL: "gemini-3.8-flash"
@@ -103,7 +104,7 @@ jobs:
     timeout-minutes: 360
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 1
       matrix:
         job_index: ${{ fromJSON(needs.plan.outputs.job_indices) }}
     env:
