@@ -17,7 +17,7 @@ from .peak_scheduler import schedule_for_job, build_publish_schedule
 from .quota_rotator import profile_for_job
 from .script_architect import generate_documentary, save_documentary
 from .seo_engine import build_metadata
-from .thumbnail_engine import build_thumbnail
+from .thumbnail_engine import build_thumbnail_variants
 from .trend_radar import build_daily_topic_plan
 from .utils import media_duration, safe_filename, run_command
 from .voice_engine import synthesize
@@ -193,8 +193,17 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     if thumbnail_source is None:
         thumbnail_source = work_dir / "thumbnail_fallback.jpg"
         create_fallback_image(thumbnail_source, topic, 1280, 720, job_index + 100)
+    thumbnail_variants = build_thumbnail_variants(
+        thumbnail_source,
+        documentary.title,
+        topic,
+        output_dir / "thumbnail_variants",
+        count=3,
+    )
+    # The Data API accepts one current custom thumbnail; rotate presentation styles across jobs.
+    selected_thumbnail = thumbnail_variants[(job_index - 1) % len(thumbnail_variants)]
     thumbnail_path = output_dir / "thumbnail.jpg"
-    build_thumbnail(thumbnail_source, documentary.title, topic, thumbnail_path)
+    thumbnail_path.write_bytes(selected_thumbnail.read_bytes())
 
     short_outputs: list[dict[str, Any]] = []
     short_attributions: list[dict[str, Any]] = []
@@ -272,6 +281,7 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
         "long_duration_seconds": duration,
         "long_video_path": str(long_output),
         "thumbnail_path": str(thumbnail_path),
+        "thumbnail_variants": [str(path) for path in thumbnail_variants],
         "shorts": short_outputs,
         "status": "rendered",
         "created_at": datetime.now(timezone.utc).isoformat(),
