@@ -85,7 +85,7 @@ def build_thumbnail(subject_image: Path | None, title: str, topic: str, output: 
     overlay = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     draw.rectangle((0, 0, int(width * 0.52), height), fill=(3, 8, 20, 72))
-    accent = (255, 205, 48) if variant % 2 == 0 else (45, 220, 235)
+    accent = [(255, 205, 48), (45, 220, 235), (255, 102, 86)][variant % 3]
     draw.rounded_rectangle((54, 72, 252, 118), radius=12, fill=accent + (245,))
     badge_font = ImageFont.truetype(_font_path(), 22) if _font_path() else ImageFont.load_default()
     draw.text((73, 83), "THE DEEP DIVE", font=badge_font, fill=(5, 10, 20, 255))
@@ -112,3 +112,16 @@ def build_thumbnail(subject_image: Path | None, title: str, topic: str, output: 
     output.parent.mkdir(parents=True, exist_ok=True)
     background.save(output, format="JPEG", quality=93, optimize=True, progressive=True)
     return output
+
+
+def build_thumbnail_variants(subject_image: Path | None, title: str, topic: str,
+                             output_dir: Path, count: int = 3) -> list[Path]:
+    """Create three visual CTR variants; the YouTube API can attach only one at a time."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    count = max(1, min(3, int(count)))
+    paths = []
+    for variant in range(count):
+        path = output_dir / f"thumbnail-variant-{variant + 1}.jpg"
+        build_thumbnail(subject_image, title, topic, path, variant=variant)
+        paths.append(path)
+    return paths
