@@ -110,7 +110,9 @@ def load_winning_patterns(path: Path, niche_id: str = "general") -> dict[str, An
         if not isinstance(value, dict):
             return {}
         by_niche = value.get("niche_patterns", {})
-        selected = by_niche.get(niche_id) if isinstance(by_niche, dict) else None
-        return selected if isinstance(selected, dict) else value
+        if isinstance(by_niche, dict):
+            selected = by_niche.get(niche_id)
+            return selected if isinstance(selected, dict) else {}
+        return value
     except (OSError, json.JSONDecodeError):
         return {}
