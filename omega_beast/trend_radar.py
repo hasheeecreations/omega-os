@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import html
+import json
+import logging
+import re
+import time
+import xml.etree.ElementTree as ET
+from typing import Any
+from urllib.parse import quote
+
+import requests
+
+from .memory_bank import MemoryBank, default_memory_path, normalize_topic
+from .trends import _google_trends, _reddit_hot
+
+LOG = logging.getLogger("omega_beast.radar")
+SESSION = requests.Session()
+SESSION.headers.update({"User-Agent": "OMEGA-BEAST/3.0 (trend discovery; public feeds)"})
+
+
+def _youtube_trending(region: str) -> list[dict[str, Any]]:
+    """Best-effort public page scrape; YouTube may change or geo-restrict this HTML."""
+    url = "https://www.youtube.com/feed/trending"
+    response = SESSION.get(url, params={"gl": region}, timeout=18)
+    response.raise_for_status()
+    body = response.text
+    found: dict[str, dict[str, Any]] = {}
+    patterns = [
+        r'"title":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"\}\]\}',
+        r'"videoRenderer":\{"videoId":"([^"]+)".{0,2500}?"title":\{"runs":\[\{"text":"((?:\\.|[^"\\])*)"\}\]',
+    ]
+    for match in re.finditer(patterns[1], body, flags=re.DOTALL):
+        video_id, encoded_title = match.group(1), match.group(2)
+        try:
+            title = json.loads('"' + encoded_title + '"')
+        except json.JSONDecodeError:
+            continue
+        if title:
+            found[video_id] = {
+                "topic": html.unescape(title),
+                "source": "YouTube Trending",
+                "source_url": f"https://www.youtube.com/watch?v={video_id}",
+                "score": 3.0,
+            }
+    if not found:
+        for encoded_title in re.findall(patterns[0], body):
+            try:
+                title = json.loads('"' + encoded_title + '"')
+            except json.JSONDecodeError:
+                continue
+            if title and len(title) > 12:
+                found[normalize_topic(title)] = {
+                    "topic": html.unescape(title),
+                    "source": "YouTube Trending",
+                    "source_url": url,
+                    "score": 2.0,
+                }
+    return list(found.values())[:60]
+
+
+def _news_signals(topic: str, limit: int = 5) -> list[dict[str, str]]:
+    query = quote(topic)
+    url = f"https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
+    results = []
+    try:
+        response = SESSION.get(url, timeout=15)
+        response.raise_for_status()
+        root = ET.fromstring(response.content)
+        for item in root.findall(".//item")[:limit]:
+            title = item.findtext("title", "").strip()
+            link = item.findtext("link", "").strip()
+            if title and link:
+                results.append({"title": html.unescape(title), "url": link})
+    except (requests.RequestException, ET.ParseError) as exc:
+        LOG.debug("News RSS unavailable for %s: %s", topic, exc)
+    return results
+
+
+def gather_candidates(region: str, subreddits: tuple[str, ...]) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    try:
+        for item in _google_trends(region):
+            candidates.append({
+                "topic": str(item.get("title", "")),
+                "source": "Google Trends RSS",
+                "source_url": item.get("link", ""),
+                "traffic": item.get("traffic", ""),
+                "score": 10.0,
+            })
+    except Exception as exc:
+        LOG.warning("Google Trends unavailable: %s", exc)
+
+    try:
+        for item in _reddit_hot(subreddits):
+            score = float(item.get("score", 0)) + 1.5 * float(item.get("comments", 0))
+            age_hours = max(0.0, (time.time() - float(item.get("created_utc", time.time()))) / 3600)
+            score = (score ** 0.5) * (2.71828 ** (-age_hours / 48.0))
+            candidates.append({
+                "topic": str(item.get("title", "")),
+                "source": item.get("source", "Reddit"),
+                "source_url": item.get("url", ""),
+                "score": score,
+                "engagement": int(item.get("score", 0)),
+            })
+    except Exception as exc:
+        LOG.warning("Reddit feeds unavailable: %s", exc)
+
+    try:
+        candidates.extend(_youtube_trending(region))
+    except (requests.RequestException, ValueError) as exc:
+        LOG.warning("YouTube Trending scrape unavailable: %s", exc)
+
+    return [item for item in candidates if len(str(item.get("topic", ""))) >= 8]
+
+
+def build_daily_topic_plan(root, count: int = 10, region: str = "US",
+                           subreddits: tuple[str, ...] = ("technology", "business", "worldnews", "science")) -> dict[str, Any]:
+    bank = MemoryBank(default_memory_path(root))
+    raw = gather_candidates(region, subreddits)
+    unique = bank.select_unique(raw, limit=count)
+    if len(unique) < count:
+        raise RuntimeError(
+            f"Only {len(unique)} fresh, non-duplicate trend topics found; {count} required. "
+            "The factory will not invent breaking trends or silently repeat old topics."
+        )
+    for index, item in enumerate(unique, start=1):
+        item["job_index"] = index
+        item["research_headlines"] = _news_signals(str(item["topic"]), limit=5)
+    return {"version": 1, "created_at": time.time(), "items": unique}
