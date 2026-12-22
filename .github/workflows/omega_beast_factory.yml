@@ -159,6 +159,7 @@ jobs:
           pattern: omega-v3-job-result-*
           path: factory-results
           merge-multiple: true
+          if-no-artifact-found: warn
       - name: Merge topic memory and run summary
         run: |
           python -m omega_beast.factory_orchestrator finalize \
