@@ -1,0 +1,24 @@
+# Generated renders and cache
+work/
+output/
+factory-plan/
+factory-results/
+*.mp4
+*.wav
+*.mp3
+*.ass
+*.jpg
+
+# Local secrets and token files
+.env
+.env.*
+!.env.example
+tokens/
+*.token.json
+*.refresh-token.json
+
+# Python build output
+__pycache__/
+*.py[cod]
+.venv/
+venv/
