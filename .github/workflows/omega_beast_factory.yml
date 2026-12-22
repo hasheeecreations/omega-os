@@ -87,7 +87,7 @@ jobs:
           plan = json.loads(Path("factory-plan/plan.json").read_text(encoding="utf-8"))
           indices = [int(item["job_index"]) for item in plan["items"]]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("job_indices=" + json.dumps(indices) + "\\n")
+              output.write("job_indices=" + json.dumps(indices) + "\n")
           print(f"Scheduled {len(indices)} bundle worker(s): {indices}")
           PY
       - uses: actions/upload-artifact@v4
