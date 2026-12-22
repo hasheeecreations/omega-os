@@ -78,6 +78,6 @@ def generate_json(prompt: str) -> tuple[dict[str, Any] | None, str]:
             LOG.info("Script generated through %s", name)
             return result, name
         except Exception as exc:
-            LOG.warning("LLM provider %s unavailable: %s", name, exc)
+            LOG.warning("LLM provider %s unavailable (%s)", name, type(exc).__name__)
     LOG.warning("No LLM provider available; using deterministic local script templates.")
     return None, "local-template"
