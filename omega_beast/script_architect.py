@@ -163,6 +163,7 @@ def split_micro_chapters(chapters: list[dict[str, Any]], target_words: int = 165
                 title=str(chapter["title"]) if part == 0 else f"{chapter['title']} — continued",
                 text=" ".join(buffer),
                 visual_query=str(chapter.get("visual_query") or chapter["title"]),
+                key_points=[str(value) for value in chapter.get("key_points", [])][:2],
             ))
     return result
 
