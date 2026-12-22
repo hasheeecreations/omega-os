@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, omega-beast-v2, omega-beast-v3]
+    branches: [main, omega-beast-v2, omega-beast-v3, omega-os-apex-v4]
   workflow_dispatch:
 
 permissions:
