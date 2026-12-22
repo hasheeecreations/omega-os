@@ -1,10 +1,18 @@
-name: OMEGA BEAST v3 — 10 Long + 50 Shorts Daily Factory
+name: OMEGA-OS Hosted LLM Factory — 10 Long + 50 Shorts
 
 on:
   schedule:
     - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
+      max_bundles:
+        description: "Test with one Long + five Shorts, or run the full ten-bundle batch"
+        required: true
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "10"
       publish_timezone:
         description: "IANA timezone for peak-hour publishing"
         required: true
@@ -15,7 +23,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: omega-beast-v3-daily-factory
+  group: omega-os-hosted-llm-factory
   cancel-in-progress: false
 
 env:
@@ -33,16 +41,24 @@ env:
   OMEGA_CHAPTER_COUNT: "10"
   OMEGA_MIN_LONG_WORDS: "3400"
   OMEGA_RENDER_WORKERS: "4"
-  OLLAMA_MODEL: "qwen2.5:3b"
-  OLLAMA_BASE_URL: "http://127.0.0.1:11434"
+  OMEGA_MAX_BUNDLES: ${{ inputs.max_bundles || '10' }}
+  GROQ_MODEL: "openai/gpt-oss-120b"
+  GEMINI_MODEL: "gemini-3.8-flash"
 
 jobs:
   plan:
-    name: Omni-Trend Radar — select 10 fresh topics
+    name: Omni-Trend Radar — select requested fresh topics
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    outputs:
-      plan_created: ${{ steps.export.outputs.created }}
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
+      OMEGA_MAX_BUNDLES: ${{ inputs.max_bundles || '10' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -56,19 +72,23 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Build daily topic plan
-        run: python -m omega_beast.factory_orchestrator plan --output factory-plan/plan.json --count 10
+        run: |
+          python -m omega_beast.factory_orchestrator plan \
+            --output factory-plan/plan.json \
+            --count "$OMEGA_MAX_BUNDLES"
       - name: Export plan timestamp
         id: export
         run: echo "created=$(python -c 'import json; print(json.load(open("factory-plan/plan.json"))["created_at"])')" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: omega-v3-topic-plan
+          name: omega-hosted-topic-plan
           path: factory-plan/plan.json
           retention-days: 2
 
   render-and-publish:
     name: "Factory job ${{ matrix.job_index }} — 1 Long + 5 Shorts"
     needs: plan
+    if: ${{ matrix.job_index <= fromJSON(inputs.max_bundles || '10') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
@@ -77,12 +97,15 @@ jobs:
       matrix:
         job_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
-      YOUTUBE_TOKEN_POOL_JSON: ${{ secrets.YOUTUBE_TOKEN_POOL_JSON }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
       YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
+      GROQ_MODEL: "openai/gpt-oss-120b"
+      GEMINI_MODEL: "gemini-3.8-flash"
       YT_PRIVACY: "private"
       YT_CATEGORY_ID: "27"
       OMEGA_RENDER_WORKERS: "4"
@@ -102,30 +125,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-      - name: Restore local Ollama model cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.ollama/models
-          key: omega-ollama-qwen25-3b-${{ runner.os }}-v1
       - uses: actions/download-artifact@v4
         with:
-          name: omega-v3-topic-plan
+          name: omega-hosted-topic-plan
           path: factory-plan
-      - name: Start keyless local LLM, generate documentary and publish its Shorts
+      - name: Generate documentary using hosted Groq/Gemini APIs and publish its Shorts
         env:
           JOB_INDEX: ${{ matrix.job_index }}
         run: |
-          curl -fsSL https://ollama.com/install.sh | sh
-          sudo systemctl stop ollama.service 2>/dev/null || true
-          export OLLAMA_MODELS="$HOME/.ollama/models"
-          mkdir -p "$OLLAMA_MODELS"
-          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
-          for attempt in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null; then break; fi
-            sleep 2
-          done
-          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
-          ollama pull "$OLLAMA_MODEL"
           python -m omega_beast.factory_orchestrator job \
             --job-index "$JOB_INDEX" \
             --plan factory-plan/plan.json \
@@ -134,7 +141,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: omega-v3-job-result-${{ matrix.job_index }}
+          name: omega-hosted-job-result-${{ matrix.job_index }}
           path: output/job-*/factory_result.json
           if-no-files-found: ignore
           retention-days: 2
@@ -145,18 +152,27 @@ jobs:
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+      OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Download successful matrix results
         uses: actions/download-artifact@v4
         with:
-          pattern: omega-v3-job-result-*
+          pattern: omega-hosted-job-result-*
           path: factory-results
           merge-multiple: true
           if-no-artifact-found: warn
@@ -165,15 +181,22 @@ jobs:
           python -m omega_beast.factory_orchestrator finalize \
             --results-dir factory-results \
             --history-file history/published_topics.json
-      - name: Commit memory once (avoid matrix write races)
+      - name: Commit memory with the existing OMEGA_PAT
+        env:
+          GH_PUSH_TOKEN: ${{ secrets.OMEGA_PAT }}
         run: |
+          if [ -z "$GH_PUSH_TOKEN" ]; then
+            echo "OMEGA_PAT is missing; refusing to push without the configured repository credential."
+            exit 1
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:$GH_PUSH_TOKEN@github.com/hasheeecreations/omega-os.git"
           git add history/published_topics.json history/last_factory_run.json
           if git diff --cached --quiet; then
             echo "No topic-memory changes to commit."
             exit 0
           fi
-          git commit -m "chore: update OMEGA BEAST v3 topic memory [skip ci]"
+          git commit -m "chore: update OMEGA topic memory [skip ci]"
           git pull --rebase origin "$GITHUB_REF_NAME"
           git push origin "HEAD:$GITHUB_REF_NAME"
