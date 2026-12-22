@@ -142,13 +142,17 @@ def build_description(topic: str, chapter_titles: list[str], sources: list[dict[
     links.extend(f"COMPANION SHORT {index}: {url}" for index, url in enumerate(short_urls or [], start=1))
     body = (
         f"{topic}: a source-led documentary deep dive in {niche or 'this subject area'}.\n\n"
-        "This video separates established information from interpretation and highlights key evidence, context, "
-        "consequences and unanswered questions. Use the chapter markers to navigate the investigation.\n\n"
+        "This investigation explains the background, the strongest available evidence, the competing explanations, "
+        "the wider consequences and the questions that remain unresolved. It distinguishes confirmed information "
+        "from interpretation and does not present speculation as fact. The chapter markers below make it easy to "
+        "revisit the key sections, compare the evidence and follow the full narrative in chronological order.\n\n"
         "CHAPTERS\n" + ("\n".join(chapter_lines) or "00:00 Introduction") +
         "\n\nRESEARCH SOURCES\n" + (source_lines or "- Research leads are identified in the script and supporting notes.") +
         "\n\n" + ("\n".join(links) + "\n\n" if links else "") +
         "Subscribe for carefully sourced documentaries and explainers. Share the chapter that changed your understanding."
     )
+    if len(body) < (800 if duration_seconds >= 180 else 300):
+        body += "\n\nEDITORIAL NOTE\nThis video is designed as an accessible, evidence-led explainer. It provides context, defines important terms, and identifies where further verification or research is needed. Use the chapter markers to return to the main arguments and share this documentary with viewers interested in the subject."
     return (body + "\n\n" + " ".join(hashtags[:5]))[:5000]
 
 
@@ -160,7 +164,7 @@ def package_video(topic: str, keywords: list[str], niche: str,
     primary = phrases[0] if phrases else topic
     candidates = candidate_titles(primary, keywords, winning_patterns)
     selected = candidates[0]
-    thumbnail_text = " ".join(re.findall(r"[A-Za-z0-9]+", selected["title"])[:3]).upper()
+    thumbnail_text = "LOOK BEYOND THIS"
     hashtags = ["#Documentary", "#Explained", "#DeepDive"]
     description = build_description(topic, chapter_titles, sources, hashtags, duration_seconds,
                                     parent_url, short_urls, niche)
