@@ -34,14 +34,12 @@ env:
   OMEGA_AUTO_TREND: "true"
   OMEGA_FORMAT: "long"
   OMEGA_UPLOAD: "true"
-  OMEGA_PUBLISH_TIMEZONE: ${{ inputs.publish_timezone || 'America/New_York' }}
   OMEGA_VOICE: "en-US-AndrewNeural"
   OMEGA_LONG_VOICE_RATE: "+8%"
   OMEGA_SHORT_VOICE_RATE: "+10%"
   OMEGA_CHAPTER_COUNT: "10"
   OMEGA_MIN_LONG_WORDS: "3400"
   OMEGA_RENDER_WORKERS: "4"
-  OMEGA_MAX_BUNDLES: ${{ inputs.max_bundles || '10' }}
   GROQ_MODEL: "openai/gpt-oss-120b"
   GEMINI_MODEL: "gemini-3.8-flash"
 
@@ -50,6 +48,8 @@ jobs:
     name: Omni-Trend Radar — select requested fresh topics
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      job_indices: ${{ steps.matrix.outputs.job_indices }}
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -58,7 +58,8 @@ jobs:
       YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
       YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
       OMEGA_PAT: ${{ secrets.OMEGA_PAT }}
-      OMEGA_MAX_BUNDLES: ${{ inputs.max_bundles || '10' }}
+      OMEGA_MAX_BUNDLES: ${{ github.event.inputs.max_bundles || '10' }}
+      OMEGA_PUBLISH_TIMEZONE: ${{ github.event.inputs.publish_timezone || 'America/New_York' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,9 +77,19 @@ jobs:
           python -m omega_beast.factory_orchestrator plan \
             --output factory-plan/plan.json \
             --count "$OMEGA_MAX_BUNDLES"
-      - name: Export plan timestamp
-        id: export
-        run: echo "created=$(python -c 'import json; print(json.load(open("factory-plan/plan.json"))["created_at"])')" >> "$GITHUB_OUTPUT"
+      - name: Build worker matrix from the selected bundle count
+        id: matrix
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          plan = json.loads(Path("factory-plan/plan.json").read_text(encoding="utf-8"))
+          indices = [int(item["job_index"]) for item in plan["items"]]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("job_indices=" + json.dumps(indices) + "\\n")
+          print(f"Scheduled {len(indices)} bundle worker(s): {indices}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: omega-hosted-topic-plan
@@ -88,14 +99,13 @@ jobs:
   render-and-publish:
     name: "Factory job ${{ matrix.job_index }} — 1 Long + 5 Shorts"
     needs: plan
-    if: ${{ matrix.job_index <= fromJSON(inputs.max_bundles || '10') }}
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
       fail-fast: false
       max-parallel: 10
       matrix:
-        job_index: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        job_index: ${{ fromJSON(needs.plan.outputs.job_indices) }}
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -109,6 +119,7 @@ jobs:
       YT_PRIVACY: "private"
       YT_CATEGORY_ID: "27"
       OMEGA_RENDER_WORKERS: "4"
+      OMEGA_PUBLISH_TIMEZONE: ${{ github.event.inputs.publish_timezone || 'America/New_York' }}
     steps:
       - uses: actions/checkout@v4
         with:
