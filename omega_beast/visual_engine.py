@@ -245,12 +245,47 @@ class FreeMediaFetcher:
             LOG.debug("Internet Archive lookup failed: %s", exc)
         return None, None
 
+    def _pixabay_image(self, query: str, stem: str) -> tuple[Path | None, dict[str, Any] | None]:
+        key = __import__("os").getenv("PIXABAY_API_KEY", "").strip()
+        if not key:
+            return None, None
+        try:
+            response = SESSION.get(
+                "https://pixabay.com/api/",
+                params={"key": key, "q": query, "image_type": "photo", "safesearch": "true",
+                        "per_page": 12, "min_width": 1200, "order": "popular"},
+                timeout=18,
+            )
+            response.raise_for_status()
+            hits = sorted(response.json().get("hits", []),
+                          key=lambda item: int(item.get("imageWidth", 0)) * int(item.get("imageHeight", 0)),
+                          reverse=True)
+            for item in hits:
+                url = item.get("largeImageURL") or item.get("webformatURL")
+                if not url:
+                    continue
+                path = self._download(url, ".jpg", stem)
+                if path:
+                    return path, {
+                        "provider": "Pixabay",
+                        "title": item.get("tags", query),
+                        "creator": item.get("user", "Pixabay contributor"),
+                        "license": "Pixabay Content License",
+                        "license_url": "https://pixabay.com/service/license-summary/",
+                        "source_url": item.get("pageURL", ""),
+                    }
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            LOG.debug("Pixabay lookup failed (%s)", type(exc).__name__)
+        return None, None
+
     def fetch(self, query: str, index: int) -> tuple[Path | None, dict[str, Any] | None]:
         cache_key = re.sub(r"\W+", " ", query.lower()).strip()
         if cache_key in self.cache:
             return self.cache[cache_key]
         stem = hashlib.sha1(f"{cache_key}-{index}".encode("utf-8")).hexdigest()[:14]
-        path, info = self._internet_archive_video(query, stem)
+        path, info = self._pixabay_image(query, stem)
+        if not path:
+            path, info = self._internet_archive_video(query, stem)
         if not path:
             path, info = self._openverse_image(query, stem)
         if not path:
