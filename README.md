@@ -13,7 +13,7 @@ The workflow is designed for a **public GitHub repository using standard GitHub-
 5. edge-tts creates neural narration and requests native WordBoundary metadata. The timestamp manifest records whether native boundaries were available.
 6. media_forge.py divides narration into micro-chapters, downloads permissively licensed public media where available, creates original fallback graphics otherwise, and renders micro-chapters in a bounded ProcessPoolExecutor.
 7. Matching H.264 micro-chapter files are joined with FFmpeg's concat demuxer and -c:v copy; voice/music are muxed without re-encoding the joined video stream.
-8. thumbnail_engine.py generates a 1280×720 Pillow thumbnail for each parent documentary.
+8. thumbnail_engine.py generates three visual 1280×720 Pillow thumbnail variants for each parent documentary and chooses one for the upload. The YouTube Data API cannot run a creator-side thumbnail split test, so the other variants are retained for manual comparison in Studio.
 9. omni_uploader.py uploads the long video first, creates a series playlist, sets the parent thumbnail, then uploads five Shorts with the parent URL in the first line of the description and in each top-level comment.
 10. A single finalizer merges successful job results and commits the topic-memory JSON once. Matrix workers never race to commit the same file.
 
