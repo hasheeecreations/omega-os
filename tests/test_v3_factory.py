@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from omega_beast.memory_bank import MemoryBank, similarity
 from omega_beast.peak_scheduler import build_publish_schedule, schedule_for_job
-from omega_beast.quota_rotator import load_profiles, profile_for_job
+from omega_beast.quota_rotator import load_profiles, profile_for_job, QuotaDeferred, raise_if_quota_exceeded
+from omega_beast.omni_uploader import _safe_tags
 from omega_beast.script_architect import split_micro_chapters, extract_short_moments
 from omega_beast.thumbnail_engine import build_thumbnail
 from omega_beast.visual_engine import create_fallback_image
@@ -75,7 +76,11 @@ class ScheduleTests(unittest.TestCase):
         self.assertTrue(parent.endswith("Z"))
         self.assertEqual(len(set(children)), 5)
         parent_dt = datetime.fromisoformat(parent.replace("Z", "+00:00"))
-        self.assertTrue(all(datetime.fromisoformat(x.replace("Z", "+00:00")) > parent_dt for x in children))
+        child_deltas = [
+            (datetime.fromisoformat(x.replace("Z", "+00:00")) - parent_dt).total_seconds() // 60
+            for x in children
+        ]
+        self.assertEqual(child_deltas, [25, 33, 41, 49, 57])
 
     def test_naive_time_is_treated_as_utc(self):
         now = datetime(2026, 12, 22, 13, 0)
@@ -96,6 +101,7 @@ class DocumentaryTests(unittest.TestCase):
         self.assertEqual(len(moments), 5)
         self.assertTrue(all(75 <= len(moment.text.split()) <= 120 for moment in moments))
         self.assertTrue(all("complete documentary is linked below" in moment.text for moment in moments))
+        self.assertEqual(len({moment.title for moment in moments}), 5)
 
 
 class QuotaProfileTests(unittest.TestCase):
@@ -120,6 +126,31 @@ class QuotaProfileTests(unittest.TestCase):
             profiles = load_profiles()
         self.assertEqual(profile_for_job(2, profiles).channel_id, "UC_B")
         pool[1]["channel_id"] = "UC_A"
+        with patch.dict(os.environ, {"YOUTUBE_TOKEN_POOL_JSON": json.dumps(pool)}, clear=False):
+            with self.assertRaises(RuntimeError):
+                load_profiles()
+
+
+class QuotaSafetyTests(unittest.TestCase):
+    def test_quota_exceeded_is_deferred_not_rotated(self):
+        with self.assertRaises(QuotaDeferred):
+            raise_if_quota_exceeded(RuntimeError("HttpError 403: quotaExceeded"))
+
+    def test_already_wrapped_quota_deferral_is_not_swallowed(self):
+        deferred = QuotaDeferred("YouTube API quota is exhausted")
+        with self.assertRaises(QuotaDeferred):
+            raise_if_quota_exceeded(deferred)
+
+    def test_upload_tags_stay_within_api_character_budget(self):
+        tags = _safe_tags([f"long-tag-{index}-" + ("x" * 55) for index in range(25)])
+        self.assertLessEqual(sum(map(len, tags)) + max(0, len(tags) - 1), 500)
+        self.assertLessEqual(len(tags), 25)
+
+    def test_string_false_is_not_accepted_as_approval(self):
+        pool = [{
+            "project_id": "p1", "client_id": "a", "client_secret": "b",
+            "refresh_token": "c", "approved": "false"
+        }]
         with patch.dict(os.environ, {"YOUTUBE_TOKEN_POOL_JSON": json.dumps(pool)}, clear=False):
             with self.assertRaises(RuntimeError):
                 load_profiles()
