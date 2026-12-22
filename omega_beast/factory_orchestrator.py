@@ -19,7 +19,7 @@ from .script_architect import generate_documentary, save_documentary
 from .seo_engine import build_metadata
 from .thumbnail_engine import build_thumbnail
 from .trend_radar import build_daily_topic_plan
-from .utils import media_duration, safe_filename
+from .utils import media_duration, safe_filename, run_command
 from .voice_engine import synthesize
 from .visual_engine import FreeMediaFetcher, create_fallback_image
 from .memory_bank import MemoryBank, default_memory_path
@@ -166,11 +166,26 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     thumbnail_source = None
     image_fetcher = FreeMediaFetcher(work_dir / "thumbnail_media")
     media_path, attribution = image_fetcher.fetch(documentary.chapters[0]["visual_query"], 991)
+    if attribution:
+        long_attributions.append(attribution)
     if media_path and media_path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
         thumbnail_source = media_path
-        if attribution:
-            long_attributions.append(attribution)
+    elif media_path and media_path.suffix.lower() in {".mp4", ".webm", ".ogv", ".mov", ".m4v"}:
+        frame_path = work_dir / "thumbnail_video_frame.jpg"
+        try:
+            run_command([
+                "ffmpeg", "-y", "-ss", "2", "-i", str(media_path),
+                "-frames:v", "1",
+                "-vf", "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720",
+                "-q:v", "2", str(frame_path),
+            ], timeout=90)
+            thumbnail_source = frame_path if frame_path.exists() and frame_path.stat().st_size > 1000 else None
+        except Exception as exc:
+            LOG.warning("Could not extract thumbnail frame from archival video: %s", exc)
+            thumbnail_source = None
     else:
+        thumbnail_source = None
+    if thumbnail_source is None:
         thumbnail_source = work_dir / "thumbnail_fallback.jpg"
         create_fallback_image(thumbnail_source, topic, 1280, 720, job_index + 100)
     thumbnail_path = output_dir / "thumbnail.jpg"
