@@ -296,8 +296,12 @@ def _retention(script_text: str, metadata: dict[str, Any], winning_patterns: dic
             "the key question", "we will return to", "the answer comes later",
         )
         open_loops = sum(1 for cue in cues if cue in lower)
-        if open_loops < 2:
-            details.append("Fewer than two explicit retention open loops detected")
+        question_beats = script_text.count("?")
+        if open_loops < 2 and question_beats < 5:
+            details.append(
+                f"Fewer than two explicit open-loop cues and fewer than five chapter questions "
+                f"(open loops={open_loops}, questions={question_beats})"
+            )
     elif not any(cue in lower for cue in (
         "full documentary", "full 20-minute", "complete documentary", "full investigation",
     )):
