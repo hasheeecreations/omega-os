@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .llm import generate_json
@@ -24,6 +24,7 @@ class MicroChapter:
     title: str
     text: str
     visual_query: str
+    key_points: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -150,6 +151,7 @@ def split_micro_chapters(chapters: list[dict[str, Any]], target_words: int = 165
                     title=str(chapter["title"]) if part == 0 else f"{chapter['title']} — continued",
                     text=" ".join(buffer),
                     visual_query=str(chapter.get("visual_query") or chapter["title"]),
+                    key_points=[str(value) for value in chapter.get("key_points", [])][:2],
                 ))
                 part += 1
                 buffer, count = [], 0
