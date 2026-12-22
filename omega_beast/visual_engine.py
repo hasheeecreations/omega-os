@@ -132,7 +132,13 @@ class FreeMediaFetcher:
                 timeout=15,
             )
             response.raise_for_status()
-            for item in response.json().get("results", []):
+            results = response.json().get("results", [])
+            results = sorted(
+                results,
+                key=lambda item: int(item.get("width") or 0) * int(item.get("height") or 0),
+                reverse=True,
+            )
+            for item in results:
                 license_name = str(item.get("license", ""))
                 license_url = str(item.get("license_url", ""))
                 if not (_allowed_license(license_name) or _allowed_license(license_url)):
