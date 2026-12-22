@@ -17,7 +17,8 @@ def _next_peak_start(now: datetime, zone_name: str = "America/New_York") -> date
     zone = ZoneInfo(zone_name)
     local_now = now.astimezone(zone)
     candidate = local_now.replace(hour=17, minute=0, second=0, microsecond=0)
-    if candidate <= local_now + timedelta(minutes=15):
+    # Reserve at least three hours for parent/child uploads before the first release slot.
+    if candidate <= local_now + timedelta(hours=3):
         candidate += timedelta(days=1)
     return candidate
 
