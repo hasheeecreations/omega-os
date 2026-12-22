@@ -75,16 +75,33 @@ def update_winning_patterns(output_path: Path, youtube=None, limit: int = 50,
         from .youtube_uploader import get_youtube_service
         youtube = get_youtube_service()
     try:
-        payload = analyze_videos(collect_channel_videos(youtube, limit), niche_id=niche_id)
+        selected = analyze_videos(collect_channel_videos(youtube, limit), niche_id=niche_id)
     except Exception as exc:
-        LOG.warning("SEO feedback refresh failed (%s); preserving existing pattern memory", type(exc).__name__)
-        if output_path.exists():
-            return json.loads(output_path.read_text(encoding="utf-8"))
-        payload = {"updated_at": datetime.now(timezone.utc).isoformat(), "niche_id": niche_id,
-                   "sample_size": 0, "winning_keywords": [], "title_archetypes": {},
-                   "publish_hours_utc": [], "top_videos": []}
-    output_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    return payload
+        LOG.warning("SEO feedback refresh failed (%s); preserving existing niche memory", type(exc).__name__)
+        existing = load_winning_patterns(output_path, niche_id=niche_id)
+        if existing:
+            return existing
+        selected = {"updated_at": datetime.now(timezone.utc).isoformat(), "niche_id": niche_id,
+                    "sample_size": 0, "winning_keywords": [], "title_archetypes": {},
+                    "publish_hours_utc": [], "top_videos": []}
+    try:
+        memory = json.loads(output_path.read_text(encoding="utf-8")) if output_path.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        memory = {}
+    if not isinstance(memory, dict):
+        memory = {}
+    niche_patterns = memory.get("niche_patterns", {})
+    if not isinstance(niche_patterns, dict):
+        niche_patterns = {}
+    niche_patterns[niche_id] = selected
+    memory = {
+        "version": 1,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "active_niche": niche_id,
+        "niche_patterns": niche_patterns,
+    }
+    output_path.write_text(json.dumps(memory, ensure_ascii=False, indent=2), encoding="utf-8")
+    return selected
 
 
 def load_winning_patterns(path: Path, niche_id: str = "general") -> dict[str, Any]:
