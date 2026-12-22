@@ -70,8 +70,16 @@ def _news_signals(topic: str, limit: int = 5) -> list[dict[str, str]]:
         for item in root.findall(".//item")[:limit]:
             title = item.findtext("title", "").strip()
             link = item.findtext("link", "").strip()
+            raw_snippet = item.findtext("description", "").strip()
+            snippet = re.sub(r"\\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", raw_snippet))).strip()
+            published = item.findtext("pubDate", "").strip()
             if title and link:
-                results.append({"title": html.unescape(title), "url": link})
+                results.append({
+                    "title": html.unescape(title),
+                    "url": link,
+                    "snippet": snippet[:800],
+                    "published_at": published,
+                })
     except (requests.RequestException, ET.ParseError) as exc:
         LOG.debug("News RSS unavailable for %s: %s", topic, exc)
     return results
@@ -115,9 +123,18 @@ def gather_candidates(region: str, subreddits: tuple[str, ...]) -> list[dict[str
 
 
 def build_daily_topic_plan(root, count: int = 10, region: str = "US",
-                           subreddits: tuple[str, ...] = ("technology", "business", "worldnews", "science")) -> dict[str, Any]:
+                           subreddits: tuple[str, ...] = ("technology", "business", "worldnews", "science"),
+                           niche: str = "") -> dict[str, Any]:
     bank = MemoryBank(default_memory_path(root))
     raw = gather_candidates(region, subreddits)
+    stop_words = {"the", "and", "for", "with", "from", "how", "why", "what", "this", "that", "into"}
+    niche_tokens = {token for token in re.findall(r"[a-z0-9]{3,}", niche.lower()) if token not in stop_words}
+    for candidate in raw:
+        topic_tokens = {token for token in re.findall(r"[a-z0-9]{3,}", str(candidate.get("topic", "")).lower()) if token not in stop_words}
+        overlap = len(niche_tokens & topic_tokens)
+        base = float(candidate.get("score", 0) or 0)
+        candidate["niche_overlap"] = overlap
+        candidate["score"] = round(base * (1.0 if not niche_tokens or overlap else 0.72) + overlap * 4.0, 3)
     unique = bank.select_unique(raw, limit=count)
     if len(unique) < count:
         raise RuntimeError(
