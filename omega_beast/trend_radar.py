@@ -3,6 +3,7 @@ from __future__ import annotations
 import html
 import json
 import logging
+import os
 import re
 import time
 import xml.etree.ElementTree as ET
@@ -13,6 +14,7 @@ import requests
 
 from .memory_bank import MemoryBank, default_memory_path, normalize_topic
 from .trends import _google_trends, _reddit_hot
+from .seo_autocomplete_harvester import youtube_suggestions
 
 LOG = logging.getLogger("omega_beast.radar")
 SESSION = requests.Session()
@@ -118,6 +120,23 @@ def gather_candidates(region: str, subreddits: tuple[str, ...], google_category:
         candidates.extend(_youtube_trending(region))
     except (requests.RequestException, ValueError) as exc:
         LOG.warning("YouTube Trending scrape unavailable: %s", exc)
+
+    # Profile-specific YouTube autosuggest gives the public trend feed a niche-seeded surface.
+    for seed in tuple(os.getenv("OMEGA_YOUTUBE_SEEDS", "").split("|"))[:8]:
+        seed = seed.strip()
+        if not seed:
+            continue
+        try:
+            for rank, suggestion in enumerate(youtube_suggestions(seed)[:8], start=1):
+                candidates.append({
+                    "topic": suggestion,
+                    "source": "YouTube Search Autocomplete",
+                    "source_url": "https://www.youtube.com/results?search_query=" + quote(suggestion),
+                    "seed": seed,
+                    "score": max(1.0, 8.0 - rank * 0.5),
+                })
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            LOG.debug("YouTube niche seed autocomplete unavailable (%s)", type(exc).__name__)
 
     return [item for item in candidates if len(str(item.get("topic", ""))) >= 8]
 
