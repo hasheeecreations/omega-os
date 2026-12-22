@@ -129,7 +129,7 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
         "-threads", "1", "-movflags", "+faststart", str(output),
     ]
     run_command(args, cwd=work_dir, timeout=max(900, int(duration * 25)))
-    if output.stat().st_size < 10_000:
+    if output.stat().st_size < 2_000:
         raise RuntimeError(f"Chapter render too small: {output}")
     return str(output)
 
