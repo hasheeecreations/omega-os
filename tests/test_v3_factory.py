@@ -99,7 +99,7 @@ class DocumentaryTests(unittest.TestCase):
     def test_five_shorts_are_extracted_from_long_script(self):
         moments = extract_short_moments(_make_chapters(), count=5)
         self.assertEqual(len(moments), 5)
-        self.assertTrue(all(75 <= len(moment.text.split()) <= 120 for moment in moments))
+        self.assertTrue(all(95 <= len(moment.text.split()) <= 140 for moment in moments))
         self.assertTrue(all("complete documentary is linked below" in moment.text for moment in moments))
         self.assertEqual(len({moment.title for moment in moments}), 5)
 
