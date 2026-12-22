@@ -22,10 +22,12 @@ def _tokens(value: str) -> set[str]:
 
 def _google_trends(region: str, category: int | str | None = None) -> list[dict[str, Any]]:
     url = "https://trends.google.com/trending/rss"
-    params = {"geo": region}
+    # The free Trending Now RSS contract is geo-filtered; its observed category
+    # parameters are silently ignored. Niche category IDs remain in profiles as
+    # metadata while seed/autocomplete scoring provides the actual niche relevance.
     if category not in (None, "", 0, "0"):
-        params["category"] = str(category)
-    response = SESSION.get(url, params=params, timeout=15)
+        LOG.debug("Google Trends RSS is geo-only; niche category %s is applied via seed relevance", category)
+    response = SESSION.get(url, params={"geo": region}, timeout=15)
     response.raise_for_status()
     root = ET.fromstring(response.content)
     items: list[dict[str, Any]] = []
