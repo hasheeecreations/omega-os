@@ -45,13 +45,30 @@ def _execute(request):
         raise
 
 
+def _safe_tags(values: list[Any], max_chars: int = 500) -> list[str]:
+    result: list[str] = []
+    used = 0
+    for value in values:
+        tag = str(value).strip()[:60]
+        if not tag:
+            continue
+        cost = len(tag) + (1 if result else 0)
+        if used + cost > max_chars:
+            continue
+        result.append(tag)
+        used += cost
+        if len(result) >= 25:
+            break
+    return result
+
+
 def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at: str) -> str:
     from googleapiclient.http import MediaFileUpload
     body = {
         "snippet": {
             "title": str(metadata["title"])[:100],
             "description": str(metadata["description"])[:5000],
-            "tags": [str(item)[:60] for item in metadata.get("tags", [])[:25]],
+            "tags": _safe_tags(metadata.get("tags", [])),
             "categoryId": os.getenv("YT_CATEGORY_ID", "27"),
         },
         "status": {
