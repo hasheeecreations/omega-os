@@ -1,3 +1,3 @@
 """OMEGA BEAST: free-first YouTube video automation toolkit."""
 
-__version__ = "2.0.0"
+__version__ = "3.0.0"
