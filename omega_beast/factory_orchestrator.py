@@ -338,7 +338,7 @@ def _render_and_audit_shorts(settings: Settings, documentary, parent_keywords,
         metadata["parent_link_pending"] = True
         metadata["title_candidates"] = pack.title_candidates
         metadata["thumbnail_text"] = ""
-        caption_path = short_work / f"{video_path.stem}.ass"
+        caption_path = short_work / f"{video_path.stem}-silent.ass"
         def rebuild(old, reasons, attempt):
             return _repair_ctr_metadata(
                 old, reasons, attempt, documentary.topic, keywords, settings.niche,
