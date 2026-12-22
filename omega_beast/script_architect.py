@@ -204,8 +204,12 @@ def extract_short_moments(chapters: list[dict[str, Any]], count: int = 5) -> lis
         cleaned = snippet.strip()
         if _word_count(cleaned) > 112:
             cleaned = " ".join(WORD_RE.findall(cleaned)[:108])
+        title_words = WORD_RE.findall(cleaned)[:5]
+        short_title = " ".join(word.capitalize() for word in title_words).strip()
+        if not short_title:
+            short_title = f"Chapter {chapter_number} Key Moment"
         selected.append(ShortMoment(
-            title=f"Chapter {chapter_number}: Key Moment",
+            title=short_title[:75],
             text=cleaned + " The complete documentary is linked below.",
             hashtags=["#Shorts", "#Explained", "#Documentary"],
             source_chapter=chapter_number,
