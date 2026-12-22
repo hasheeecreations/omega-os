@@ -1,0 +1,33 @@
+name: OMEGA BEAST CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, omega-beast-v2, omega-beast-v3]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg and fonts for render smoke test
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Compile Python sources
+        run: python -m compileall -q omega_beast main.py app.py omega_swarm.py tests
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
