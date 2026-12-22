@@ -16,6 +16,7 @@ from omega_beast.script_architect import split_micro_chapters, extract_short_mom
 from omega_beast.thumbnail_engine import build_thumbnail
 from omega_beast.visual_engine import create_fallback_image
 from omega_beast.media_forge import _render_chapter_worker, _write_long_ass
+from omega_beast.utils import run_command
 
 
 def _make_chapters(count=10):
@@ -184,6 +185,44 @@ class FFmpegSmokeTests(unittest.TestCase):
             })
             self.assertEqual(Path(result), output)
             self.assertGreater(output.stat().st_size, 20_000)
+
+
+class VideoBrollSmokeTests(unittest.TestCase):
+    def test_video_broll_and_key_point_overlay_render(self):
+        import shutil
+        if not shutil.which("ffmpeg"):
+            self.skipTest("FFmpeg is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "broll.mp4"
+            run_command([
+                "ffmpeg", "-y", "-f", "lavfi", "-i",
+                "testsrc2=size=320x180:rate=24:duration=1.5",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source),
+            ])
+            captions = root / "chapter.ass"
+            _write_long_ass(
+                [{"start": 0.0, "end": 1.0, "text": "EVIDENCE", "segment_index": 0, "visual_query": "archival video"}],
+                "Archival chapter", captions, 320, 180, 1.5, key_points=["THE KEY EVIDENCE"],
+            )
+            self.assertIn("THE KEY EVIDENCE", captions.read_text(encoding="utf-8"))
+            output = root / "broll-render.mp4"
+            rendered = _render_chapter_worker({
+                "output": str(output),
+                "work_dir": str(root),
+                "ass_path": str(captions),
+                "media_paths": [str(source)],
+                "font_dir": "/usr/share/fonts/truetype/dejavu",
+                "duration": 1.5,
+                "timeline_offset": 6.0,
+                "full_duration": 1200.0,
+                "width": 320,
+                "height": 180,
+                "fps": 24,
+                "preset": "ultrafast",
+            })
+            self.assertEqual(Path(rendered), output)
+            self.assertGreater(output.stat().st_size, 50_000)
 
 
 class ThumbnailTests(unittest.TestCase):
