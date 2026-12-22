@@ -145,13 +145,13 @@ def split_micro_chapters(chapters: list[dict[str, Any]], target_words: int = 165
         for sentence in sentences:
             words = _word_count(sentence)
             if buffer and count >= target_words - 25:
-                part += 1
                 result.append(MicroChapter(
                     chapter_number=chapter_number,
                     title=str(chapter["title"]) if part == 0 else f"{chapter['title']} — continued",
                     text=" ".join(buffer),
                     visual_query=str(chapter.get("visual_query") or chapter["title"]),
                 ))
+                part += 1
                 buffer, count = [], 0
             buffer.append(sentence)
             count += words
