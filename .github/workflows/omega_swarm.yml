@@ -40,17 +40,17 @@ jobs:
       OMEGA_REGION: "US"
       OMEGA_NICHE: "personal finance, business, technology and self improvement"
       OMEGA_SUBREDDITS: "personalfinance,Entrepreneur,technology"
-      OMEGA_FORMAT: \${{ github.event.inputs.format || 'short' }}
-      OMEGA_TOPIC: \${{ github.event.inputs.topic || '' }}
-      OMEGA_UPLOAD: \${{ github.event_name != 'workflow_dispatch' || github.event.inputs.upload == 'true' }}
+      OMEGA_FORMAT: ${{ github.event.inputs.format || 'short' }}
+      OMEGA_TOPIC: ${{ github.event.inputs.topic || '' }}
+      OMEGA_UPLOAD: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.upload == 'true' }}
       OMEGA_VOICE: "en-US-AndrewNeural"
       OMEGA_VOICE_RATE: "+10%"
       YT_PRIVACY: "public"
-      GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
-      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
-      YT_CLIENT_ID: \${{ secrets.YT_CLIENT_ID }}
-      YT_CLIENT_SECRET: \${{ secrets.YT_CLIENT_SECRET }}
-      YT_REFRESH_TOKEN: \${{ secrets.YT_REFRESH_TOKEN }}
+      GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+      YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+      YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -72,7 +72,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: omega-beast-output-\${{ github.run_number }}
+          name: omega-beast-output-${{ github.run_number }}
           path: |
             output/*.mp4
             work/script.json
