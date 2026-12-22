@@ -30,7 +30,7 @@ def _escape_ass(value: str) -> str:
 
 
 def _write_long_ass(words: list[dict[str, Any]], title: str, path: Path, width: int, height: int,
-                    duration: float) -> None:
+                    duration: float, key_points: list[str] | None = None) -> None:
     font_size = 44 if width >= height else 58
     margin_v = max(54, int(height * 0.075))
     header = (
@@ -39,13 +39,22 @@ def _write_long_ass(words: list[dict[str, Any]], title: str, path: Path, width: 
         "[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: LowerThird,DejaVu Sans,{font_size},&H00FFFFFF,&H00D6E7FF,&H00101828,&H9A050A12,-1,0,0,0,100,100,0,0,1,3,2,2,80,80,{margin_v},1\n"
-        f"Style: Chapter,DejaVu Sans,{int(font_size*1.22)},&H00FFFFFF,&H0000C8FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,7,70,70,90,1\n\n"
+        f"Style: Chapter,DejaVu Sans,{int(font_size*1.22)},&H00FFFFFF,&H0000C8FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,5,2,7,70,70,90,1\n"
+        f"Style: KeyPoint,DejaVu Sans,{int(font_size*0.86)},&H00FFFFFF,&H0000D7FF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,4,2,8,90,90,150,1\n\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = [
         f"Dialogue: 2,0:00:00.00,{_ass_time(min(6.5, duration))},Chapter,,0,0,0,,"
         + r"{\fad(250,300)\bord5\shad2}" + _escape_ass(title.upper())
     ]
+    for index, point in enumerate((key_points or [])[:2]):
+        start = min(max(1.4 + index * 3.8, 0.0), max(0.0, duration - 0.5))
+        end = min(duration, start + 3.4)
+        if end > start:
+            lines.append(
+                f"Dialogue: 3,{_ass_time(start)},{_ass_time(end)},KeyPoint,,0,0,0,,"
+                + r"{\\fad(180,250)\\bord4\\shad2}" + _escape_ass(str(point).upper())
+            )
     # Cinematic lower thirds: compact phrase chunks, timed from true WordBoundary events.
     for index in range(0, len(words), 6):
         group = words[index:index + 6]
@@ -72,6 +81,9 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     ass_path = Path(spec["ass_path"])
     frames = max(1, int(round(duration * fps)))
     part_duration = duration / len(image_paths)
+    timeline_offset = float(spec.get("timeline_offset", 0.0))
+    full_duration = max(0.1, float(spec.get("full_duration", duration)))
+    progress_expr = f"min((t+{timeline_offset:.5f})/{full_duration:.5f},1)"
     args: list[str] = ["ffmpeg", "-y"]
     for image_path in image_paths:
         args += ["-loop", "1", "-framerate", str(fps), "-t", f"{part_duration:.5f}", "-i", str(image_path)]
@@ -94,9 +106,9 @@ def _render_chapter_worker(spec: dict[str, Any]) -> str:
     filters.append("".join(labels) + f"concat=n={len(image_paths)}:v=1:a=0[base]")
     font_dir = spec["font_dir"].replace("'", "")
     filters.append(
-        f"[base]drawbox=x=0:y=0:w='iw*min(t/{duration:.4f},1)':h=8:color=0x20D9E8@0.95:t=fill,"
-        f"drawbox=x=0:y=ih-8:w='iw*min(t/{duration:.4f},1)':h=8:color=0xFFD21F@0.90:t=fill,"
-        "drawbox=x=0:y=0:w=iw:h=ih:color=white@0.10:t=fill:enable='lt(mod(t,3),0.07)',"
+        f"[base]drawbox=x=0:y=0:w='iw*{progress_expr}':h=8:color=0x20D9E8@0.95:t=fill,"
+        f"drawbox=x=0:y=ih-8:w='iw*{progress_expr}':h=8:color=0xFFD21F@0.90:t=fill,"
+        f"drawbox=x=0:y=0:w=iw:h=ih:color=white@0.10:t=fill:enable='lt(mod(t+{timeline_offset:.5f},3),0.07)',"
         f"ass='{ass_path.name}':fontsdir='{font_dir}'[outv]"
     )
     filter_complex = ";".join(filters)
@@ -166,7 +178,10 @@ class MediaForge:
             images, credits = self._chapter_images(chapter.visual_query, index)
             attributions.extend(credits)
             ass_path = self.work_dir / f"chapter_{index:03d}.ass"
-            _write_long_ass(segment_words, chapter.title, ass_path, self.width, self.height, duration)
+            _write_long_ass(
+                segment_words, chapter.title, ass_path, self.width, self.height, duration,
+                key_points=getattr(chapter, "key_points", []),
+            )
             output = self.work_dir / f"chapter_{index:03d}.mp4"
             jobs.append({
                 "output": str(output),
@@ -175,6 +190,8 @@ class MediaForge:
                 "images": [str(path) for path in images],
                 "font_dir": self.font_dir,
                 "duration": duration,
+                "timeline_offset": offset,
+                "full_duration": total_duration,
                 "width": self.width,
                 "height": self.height,
                 "fps": self.fps,
