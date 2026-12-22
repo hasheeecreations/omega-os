@@ -85,7 +85,7 @@ def _upload_file(youtube, video_path: Path, metadata: dict[str, Any], publish_at
 
 
 def _create_playlist(youtube, title: str, description: str) -> tuple[str, str]:
-    response = youtube.playlists().insert(
+    request = youtube.playlists().insert(
         part="snippet,status",
         body={
             "snippet": {"title": title[:150], "description": description[:5000]},
