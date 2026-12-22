@@ -148,6 +148,8 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     media_path, attribution = image_fetcher.fetch(documentary.chapters[0]["visual_query"], 991)
     if media_path and media_path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
         thumbnail_source = media_path
+        if attribution:
+            long_attributions.append(attribution)
     else:
         thumbnail_source = work_dir / "thumbnail_fallback.jpg"
         create_fallback_image(thumbnail_source, topic, 1280, 720, job_index + 100)
@@ -206,6 +208,15 @@ def run_factory_job(job_index: int, plan_path: Path, output_root: Path, skip_upl
     )
     metadata["title"] = documentary.title[:100]
     metadata["topic"] = topic
+    research_lines = [
+        f"- {item['title']} — {item['url']}"
+        for item in research if item.get("title") and item.get("url")
+    ]
+    if research_lines:
+        metadata["description"] = (
+            metadata["description"] + "\\n\\nRESEARCH LEADS (verify claims independently)\\n"
+            + "\\n".join(research_lines[:9])
+        )[:4900]
     metadata["description"] += (
         "\n\nThis documentary has five companion Shorts. See the series playlist after upload."
     )
