@@ -31,3 +31,16 @@ jobs:
           else
             python -c "import os, asyncio; from app import render_and_publish; print('PUBLISHED:', asyncio.run(render_and_publish({'title': os.environ.get('TOPIC', 'The 1% Trading Rule') + ' #shorts'})))"
           fi
+      - name: Fetch MoneyPrinterTurbo Songs & Fonts
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com mpt_tmp
+          cd mpt_tmp && git sparse-checkout set resource && cd ..
+          mv mpt_tmp/resource ./resource
+          rm -rf mpt_tmp
+      - name: Fetch MoneyPrinterTurbo Media & Services
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com mpt_tmp
+          cd mpt_tmp && git sparse-checkout set resource app/services && cd ..
+          mv mpt_tmp/resource ./resource
+          mkdir -p mpt_services && mv mpt_tmp/app/services/* ./mpt_services/
+          rm -rf mpt_tmp
