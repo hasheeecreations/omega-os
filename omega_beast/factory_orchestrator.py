@@ -153,6 +153,13 @@ def create_plan(output_path: Path, count: int = 10) -> Path:
     seo_memory_path.parent.mkdir(parents=True, exist_ok=True)
 
     winning = load_winning_patterns(seo_memory_path, niche_id=niche_id)
+    if not seo_memory_path.exists():
+        seo_memory_path.write_text(json.dumps({
+            "version": 1,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "active_niche": niche_id,
+            "niche_patterns": {},
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
     if all(os.getenv(key, "").strip() for key in ("YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN")):
         try:
             fresh = update_winning_patterns(seo_memory_path, niche_id=niche_id)
