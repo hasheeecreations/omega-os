@@ -168,7 +168,7 @@ def package_video(topic: str, keywords: list[str], niche: str,
                   parent_url: str = "", short_urls: list[str] | None = None) -> CTRPack:
     phrases = _unique_phrases([*keywords, topic])
     primary = _primary_keyword(phrases[0] if phrases else topic)
-    candidates = candidate_titles(primary, keywords, winning_patterns)
+    candidates = candidate_titles(primary, phrases, winning_patterns)
     selected = candidates[0]
     thumbnail_text = "LOOK BEYOND THIS"
     hashtags = ["#Documentary", "#Explained", "#DeepDive"]
