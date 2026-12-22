@@ -70,6 +70,13 @@ def _short_metadata(topic: str, parent_title: str, moment, index: int, attributi
         f"A key moment from {parent_title}. "
         "This Short is an exact-script companion to the full documentary; the parent link is added at upload."
     )
+    credits = []
+    for item in attributions:
+        source = item.get("source_url") or ""
+        license_name = item.get("license") or "License details not supplied"
+        credits.append(f"{item.get('title', 'Media')} — {item.get('creator', 'Unknown')} ({license_name}) {source}".strip())
+    if credits:
+        description += "\\n\\nMEDIA CREDITS\\n" + "\\n".join(dict.fromkeys(credits))
     metadata = {
         "title": title[:88],
         "description": description,
